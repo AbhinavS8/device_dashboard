@@ -1,15 +1,7 @@
-import logo from './logo.svg';
 import './App.css';
-import { useEffect,useState } from 'react';
 import SocketMessages from "./components/websocket";
+
 function App() {
-//     const [backendData, setBackendData] = useState(null);
-  
-// useEffect(() => {
-//     fetch("http://localhost:5000/api/data")
-//       .then((res) => res.json())
-//       .then((data) => setBackendData(data));
-//   }, []);
 
   return (
     <div style={{

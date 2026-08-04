@@ -5,8 +5,6 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 const socket = io("http://localhost:5000");
 
 export default function SocketMessages() {
-  const [messages, setMessages] = useState([]);
-  const [sensors, setSensors] = useState({});
   const [topicData, setTopicData] = useState({});
   const [subscribedTopics, setSubscribedTopics] = useState([]);
   const [inputTopic, setInputTopic] = useState("");
@@ -16,21 +14,12 @@ export default function SocketMessages() {
       console.log("Connected to server");
     });
 
-    socket.on("newMessage", (message) => {
-      setMessages((prev) => [...prev, message]);
-    });
-
     socket.on("sensorUpdate", (data) => {
-      setSensors((prev) => ({
-        ...prev,
-        [data.topic]: data,
-      }));
       // Fetch latest topic data from backend
       fetchTopicData(data.topic);
     });
 
     return () => {
-      socket.off("newMessage");
       socket.off("connect");
       socket.off("sensorUpdate");
     };
