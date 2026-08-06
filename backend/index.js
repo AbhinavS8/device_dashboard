@@ -2,76 +2,86 @@ const express = require("express");
 const cors = require("cors");
 const http = require("http");
 const socketio = require("socket.io");
-const mongoose = require("mongoose");
 
-const config = require("./config/env.js");
+require("./config/env.js");
 const databaseConnection = require("./config/database.js");
 const mqttService = require("./services/mqttService.js");
 const topicRoutes = require("./routes/topicRoutes");
+const errorHandler = require("./middleware/errorHandler");
+const AppError = require("./utils/AppError");
+const logger = require("./utils/logger");
 
-const SensorData = require("./models/sensorData.js");
-
-
+process.on("uncaughtException", (err) => {
+  logger.error("UNCAUGHT EXCEPTION! Shutting down...", { error: err.message, stack: err.stack });
+  process.exit(1);
+});
 
 (async () => {
   try {
-    // 1. Connect to MongoDB first and await the connection promise
-    console.log("Attempting to connect to MongoDB...");
+    logger.info("Attempting to connect to MongoDB...");
     await databaseConnection();
 
     const app = express();
-    const server = http.createServer(app); //needed to hook in socketio explicitly
+    app.use(express.json());
+    app.use(cors());
+
+    const server = http.createServer(app);
     const io = socketio(server, {
       cors: {
-        origin: process.env.CORS_ORIGIN, // React dev server
+        origin: process.env.CORS_ORIGIN || "*",
         methods: ["GET", "POST"]
       }
     });
 
-    mqttService.initialize((event, payload) => {
-      io.emit(event, payload);
+    mqttService.initialize(io);
+
+    app.use("/api", topicRoutes);
+
+    app.get("/", (req, res) => {
+      res.json({ message: "IoT Device Dashboard API" });
     });
 
-app.use(cors());
-const port=process.env.PORT;
+    app.get("/ping", (_req, res) => {
+      res.json({ msg: "Ping Successful" });
+    });
 
-app.use("/api", topicRoutes);
+    // Catch 404 routes and forward to error handler
+    app.use((req, _res, next) => {
+      next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404));
+    });
 
-app.get("/", (req,res) => {
-    res.send("waz good from express+node")
-})
+    // Global Error Handler Middleware
+    app.use(errorHandler);
 
+    // Socket.IO connections
+    io.on("connection", (socket) => {
+      logger.info("Socket client connected", { socketId: socket.id });
+      socket.emit("newMessage", { from: "Server", text: "Welcome!", createdAt: Date.now() });
 
-app.get("/ping", (_req, res) => {
-  return res.json({ msg: "Ping Successful" });
-});
+      socket.on("subscribeTopic", (topic) => {
+        logger.info("Received subscription request via socket", { socketId: socket.id, topic });
+        mqttService.subscribe(topic);
+      });
 
-//websocket
-io.on("connection", (socket) => {
-    console.log("new user detected");
-    socket.emit('newMessage', { from: 'Server', text: 'Welcome!', createdAt: Date.now() });
+      socket.on("disconnect", () => {
+        logger.info("Socket client disconnected", { socketId: socket.id });
+      });
+    });
 
-    //current plan, send with topic, create graph for each topic
-    
-    socket.on("subscribeTopic", (message) => {
-      console.log("subscribing to:",message);
-      mqttService.subscribe(message);
-    })
+    const port = process.env.PORT || 5000;
+    server.listen(port, () => {
+      logger.info(`Server running on port ${port}`, { port, env: process.env.NODE_ENV || "development" });
+    });
 
-    socket.on("disconnect", ()=> {
-        console.log("user disconnected");
-      })
-});
-
-
-
-server.listen(port, () => console.log(`server starting...`));
-
+    process.on("unhandledRejection", (err) => {
+      logger.error("UNHANDLED REJECTION! Shutting down...", { error: err.message, stack: err.stack });
+      server.close(() => {
+        process.exit(1);
+      });
+    });
 
   } catch (error) {
-    console.error("Application failed to start:", error);
-    // Exit the process if setup fails
+    logger.error("Application failed to start:", { error: error.message, stack: error.stack });
     process.exit(1);
   }
 })();
-

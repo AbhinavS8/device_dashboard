@@ -1,16 +1,12 @@
 const mongoose = require("mongoose");
-
-const config = require("./env.js");
+const logger = require("../utils/logger");
 
 module.exports = async function databaseConnection() {
-    
-    mongoose.connect(process.env.MONGO_URI, {
-    });
-    
-    const db = mongoose.connection;
-    db.on("error", console.error.bind(console, "MongoDB connection error:"));
-    db.once("open", () => {
-      console.log("Connected to MongoDB");
-    });
-    
-}
+  try {
+    await mongoose.connect(process.env.MONGO_URI);
+    logger.info("Connected to MongoDB", { uri: process.env.MONGO_URI });
+  } catch (err) {
+    logger.error("MongoDB connection error", { error: err.message });
+    throw err;
+  }
+};

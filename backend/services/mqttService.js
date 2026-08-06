@@ -2,6 +2,7 @@
 
 const mqtt = require("mqtt");
 const telemetryService = require("./telemetryService");
+const logger = require("../utils/logger");
 
 let client;
 
@@ -12,15 +13,15 @@ function initialize(io) {
   client = mqtt.connect(process.env.MQTT_URL);
 
   client.on("connect", () => {
-    console.log("Connected to MQTT broker");
+    logger.info("Connected to MQTT broker", { brokerUrl: process.env.MQTT_URL });
   });
 
   client.on("error", (err) => {
-    console.error("MQTT Error:", err);
+    logger.error("MQTT Error", { error: err.message });
   });
 
   client.on("close", () => {
-    console.log("Disconnected from MQTT broker");
+    logger.warn("Disconnected from MQTT broker");
   });
 
   client.on("message", async (topic, message) => {
@@ -36,9 +37,9 @@ function initialize(io) {
         ...parsed,
       });
 
-      console.log(`Stored data for topic: ${topic}`);
+      logger.debug(`Stored data for topic: ${topic}`, { topic });
     } catch (err) {
-      console.error("Failed to process MQTT message:", err);
+      logger.error("Failed to process MQTT message", { topic, error: err.message });
     }
   });
 }
@@ -53,9 +54,9 @@ function subscribe(topic) {
 
   client.subscribe(topic, (err) => {
     if (err) {
-      console.error(`Failed to subscribe to ${topic}:`, err);
+      logger.error(`Failed to subscribe to ${topic}`, { topic, error: err.message });
     } else {
-      console.log(`Subscribed to ${topic}`);
+      logger.info(`Subscribed to ${topic}`, { topic });
     }
   });
 }
