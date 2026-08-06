@@ -1,5 +1,9 @@
 const SensorData = require("../models/sensorData");
 
+async function saveReading(topic, data) {
+  return SensorData.create({ topic, data });
+}
+
 async function getTopicHistory(topic, limit) {
     const data = await SensorData
         .find({ topic })
@@ -37,6 +41,7 @@ async function cleanupTopic(topic, keepLast) {
 }
 
 module.exports = {
+    saveReading,
     getTopicHistory,
     getTopics,
     getTopicCount,
