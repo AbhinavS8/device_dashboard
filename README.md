@@ -32,8 +32,8 @@ A JavaScript dashboard that collects, visualizes, and stores data from IoT devic
    - If there is a separate server:
      ```
      cd server
-     npm install
-     npm run dev
-     ```
+npm install
+npm run dev
+```
 5. Open http://localhost:3000
 

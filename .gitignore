@@ -2,3 +2,4 @@
 /backend/node_modules
 /frontend/build
 .env
+implementation_plan.md
