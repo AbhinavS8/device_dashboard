@@ -8,6 +8,7 @@ const databaseConnection = require("./config/database.js");
 const mqttService = require("./services/mqttService.js");
 const topicRoutes = require("./routes/topicRoutes");
 const errorHandler = require("./middleware/errorHandler");
+const rateLimiter = require("./middleware/rateLimiter");
 const AppError = require("./utils/AppError");
 const logger = require("./utils/logger");
 
@@ -35,6 +36,7 @@ process.on("uncaughtException", (err) => {
 
     mqttService.initialize(io);
 
+    app.use("/api", rateLimiter);
     app.use("/api", topicRoutes);
 
     app.get("/", (req, res) => {
