@@ -28,16 +28,20 @@ function initialize(io) {
     try {
       const parsed = JSON.parse(message.toString());
 
-      // Store in MongoDB
+      // Store telemetry reading in MongoDB
       await telemetryService.saveReading(topic, parsed);
 
-      // Broadcast to all connected clients
-      io.emit("sensorUpdate", {
+      // Lazy import to avoid circular dependency
+      const subscriptionService = require("./subscriptionService");
+      subscriptionService.updateLastMessageTime(topic).catch(() => {});
+
+      // Broadcast to room subscribed to this topic
+      io.to(`topic:${topic}`).emit("sensorUpdate", {
         topic,
         ...parsed,
       });
 
-      logger.debug(`Stored data for topic: ${topic}`, { topic });
+      logger.debug(`Stored and streamed telemetry data for topic: ${topic}`, { topic });
     } catch (err) {
       logger.error("Failed to process MQTT message", { topic, error: err.message });
     }
@@ -49,20 +53,39 @@ function initialize(io) {
  */
 function subscribe(topic) {
   if (!client) {
-    throw new Error("MQTT client has not been initialized.");
+    logger.warn("MQTT client has not been initialized yet.");
+    return;
   }
 
   client.subscribe(topic, (err) => {
     if (err) {
       logger.error(`Failed to subscribe to ${topic}`, { topic, error: err.message });
     } else {
-      logger.info(`Subscribed to ${topic}`, { topic });
+      logger.info(`Subscribed to MQTT topic: ${topic}`, { topic });
     }
   });
 }
 
 /**
- * Optional helper if you later add device commands.
+ * Unsubscribe from an MQTT topic.
+ */
+function unsubscribe(topic) {
+  if (!client) {
+    logger.warn("MQTT client has not been initialized yet.");
+    return;
+  }
+
+  client.unsubscribe(topic, (err) => {
+    if (err) {
+      logger.error(`Failed to unsubscribe from ${topic}`, { topic, error: err.message });
+    } else {
+      logger.info(`Unsubscribed from MQTT topic: ${topic}`, { topic });
+    }
+  });
+}
+
+/**
+ * Publish message helper.
  */
 function publish(topic, message) {
   if (!client) {
@@ -75,5 +98,6 @@ function publish(topic, message) {
 module.exports = {
   initialize,
   subscribe,
+  unsubscribe,
   publish,
 };
