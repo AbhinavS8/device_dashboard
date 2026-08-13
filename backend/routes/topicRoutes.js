@@ -1,10 +1,11 @@
 const express = require("express");
 
-const SensorData = require("../models/sensorData");
 const topicController = require("../controllers/topicController");
+const validateTelemetryRequest = require("../middleware/validateTelemetryRequest");
 
 const router = express.Router();
-const validateTelemetryRequest = require("../middleware/validateTelemetryRequest");
+
+router.get("/telemetry", topicController.queryTelemetry);
 
 router.get(
   "/topic/:topic",
@@ -13,18 +14,18 @@ router.get(
 );
 
 router.get(
-    "/topics",
-    topicController.getTopics
+  "/topics",
+  topicController.getTopics
 );
 
 router.get(
-    "/topic/:topic/count",
-    topicController.getTopicCount
+  "/topic/:topic/count",
+  topicController.getTopicCount
 );
 
 router.delete(
-    "/topic/:topic/cleanup",
-    topicController.cleanupTopic
+  "/topic/:topic/cleanup",
+  topicController.cleanupTopic
 );
 
 module.exports = router;

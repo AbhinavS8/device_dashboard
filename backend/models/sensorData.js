@@ -22,6 +22,10 @@ const sensorDataSchema = new mongoose.Schema(
   }
 );
 
+// Compound index for high-performance filtering by topic and timestamp sorting
+sensorDataSchema.index({ topic: 1, timestamp: -1 });
+
 const SensorData = mongoose.model("SensorData", sensorDataSchema);
+
 
 module.exports = SensorData;

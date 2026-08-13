@@ -1,6 +1,15 @@
 const telemetryService = require("../services/telemetryService");
 const catchAsync = require("../utils/catchAsync");
 
+// API endpoint to query telemetry with filters, pagination, and date range
+module.exports.queryTelemetry = catchAsync(async (req, res) => {
+  const result = await telemetryService.queryTelemetry(req.query);
+  res.status(200).json({
+    status: "success",
+    ...result,
+  });
+});
+
 // API endpoint to get data for a topic
 module.exports.getTopicHistory = catchAsync(async (req, res) => {
   const { topic, limit } = req.validated;
