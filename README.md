@@ -34,31 +34,10 @@ device_dashboard/
 
 ### 1. Start Infrastructure
 
-Start MongoDB and Mosquitto MQTT broker:
+Start MongoDB, Frontend, Backend and Mosquitto MQTT broker:
 
 ```bash
 docker-compose up -d
-```
-
-### 2. Start Backend Server
-
-```bash
-cd backend
-cp .env.example .env
-npm install
-npm run dev
-```
-
-Backend will run at `http://localhost:5000`.
-
-### 3. Start Frontend Dashboard
-
-In a new terminal:
-
-```bash
-cd frontend
-npm install
-npm start
 ```
 
 Frontend will open at `http://localhost:3000`.

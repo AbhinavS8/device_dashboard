@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import io from "socket.io-client";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { useAuth } from "../context/AuthContext";
@@ -11,6 +11,46 @@ export default function SocketMessages() {
   const [subscribedTopics, setSubscribedTopics] = useState([]);
   const [inputTopic, setInputTopic] = useState("");
   const [loading, setLoading] = useState(true);
+
+  const fetchTopicData = useCallback(async (topic) => {
+    try {
+      const res = await fetch(`http://localhost:5000/api/v1/telemetry?topic=${encodeURIComponent(topic)}&limit=100`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const result = await res.json();
+      if (result.status === "success") {
+        setTopicData((prev) => ({ ...prev, [topic]: result.data.reverse() }));
+      } else {
+        // Fallback to legacy endpoint
+        const legacyRes = await fetch(`http://localhost:5000/api/topic/${encodeURIComponent(topic)}`);
+        const legacyData = await legacyRes.json();
+        setTopicData((prev) => ({ ...prev, [topic]: legacyData }));
+      }
+    } catch (err) {
+      console.error("Failed to fetch topic data", err);
+    }
+  }, [token]);
+
+  const fetchSubscriptions = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await fetch("http://localhost:5000/api/v1/subscriptions", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json();
+      if (data.status === "success") {
+        const topics = data.data.map((sub) => sub.topic);
+        setSubscribedTopics(topics);
+        topics.forEach((t) => fetchTopicData(t));
+      }
+    } catch (err) {
+      console.error("Failed to fetch subscriptions", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [token, fetchTopicData]);
 
   // Initialize Socket.IO connection with auth token
   useEffect(() => {
@@ -38,54 +78,14 @@ export default function SocketMessages() {
         socket.disconnect();
       }
     };
-  }, [token]);
+  }, [token, fetchTopicData]);
 
   // Fetch initial saved subscriptions from backend API
   useEffect(() => {
     if (!token) return;
 
     fetchSubscriptions();
-  }, [token]);
-
-  const fetchSubscriptions = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch("http://localhost:5000/api/v1/subscriptions", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        const topics = data.data.map((sub) => sub.topic);
-        setSubscribedTopics(topics);
-        topics.forEach((t) => fetchTopicData(t));
-      }
-    } catch (err) {
-      console.error("Failed to fetch subscriptions", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchTopicData = async (topic) => {
-    try {
-      const res = await fetch(`http://localhost:5000/api/v1/telemetry?topic=${encodeURIComponent(topic)}&limit=100`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const result = await res.json();
-      if (result.status === "success") {
-        setTopicData((prev) => ({ ...prev, [topic]: result.data.reverse() }));
-      } else {
-        // Fallback to legacy endpoint
-        const legacyRes = await fetch(`http://localhost:5000/api/topic/${encodeURIComponent(topic)}`);
-        const legacyData = await legacyRes.json();
-        setTopicData((prev) => ({ ...prev, [topic]: legacyData }));
-      }
-    } catch (err) {
-      console.error("Failed to fetch topic data", err);
-    }
-  };
+  }, [token, fetchSubscriptions]);
 
   const handleSubscribe = async (e) => {
     e.preventDefault();
