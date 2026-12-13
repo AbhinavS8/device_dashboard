@@ -5,6 +5,6 @@
   "description": "React frontend",
   "type": "module",
   "dependencies": {
-    "@dd/shared": "*"
+    "@dd/shared": "workspace:*"
   }
 }

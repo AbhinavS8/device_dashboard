@@ -2,10 +2,6 @@
   "name": "device-dashboard",
   "private": true,
   "description": "Real-time IoT telemetry dashboard - MQTT ingestion, live charts and history per device.",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
   "engines": {
     "node": ">=24"
   },
@@ -26,5 +22,6 @@
     "prettier": "^3.10.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.75.0"
-  }
+  },
+  "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871"
 }
