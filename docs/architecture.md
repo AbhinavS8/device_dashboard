@@ -9,6 +9,7 @@ Device Dashboard is a real-time IoT telemetry platform. Users register their sen
 ## 2. Requirements
 
 ### Functional
+
 1. Users can register, log in and log out.
 2. Users can register devices, list and filter them (by name and online/offline status), rename them, and delete them. Registering a device issues MQTT credentials, shown once; credentials can be rotated.
 3. Users see a live chart per device that updates within ~1 s of a reading arriving.
@@ -18,6 +19,7 @@ Device Dashboard is a real-time IoT telemetry platform. Users register their sen
 7. `docker compose up` starts the full system, including a device simulator, so the demo works immediately.
 
 ### Non-functional
+
 - **Security:** every API route and socket connection requires authentication; every device authenticates to the broker with its own credentials and may only publish to its own topics.
 - **Validation:** all input is validated at the boundary (HTTP bodies/queries and MQTT payloads).
 - **Quality:** automated tests; CI must pass before merging.
@@ -25,6 +27,7 @@ Device Dashboard is a real-time IoT telemetry platform. Users register their sen
 - **Scale target:** ~20 devices × 1 message/s. The design leaves seams for higher scale (see §9).
 
 ### Out of scope (for now)
+
 Alerts/notifications, organizations/teams, multiple device types, mobile app.
 
 ## 3. Components
@@ -53,21 +56,23 @@ flowchart LR
     A <--> M
 ```
 
-| Component | Responsibility |
-|---|---|
-| **Mosquitto** | MQTT broker. Dynamic Security plugin stores device clients and ACLs; each device may only publish to `devices/<its id>/#`. |
-| **API service** | One Node.js process (modular monolith) with modules: `auth`, `devices`, `ingest`, `telemetry`, `realtime`, `dashboards`. |
-| **MongoDB** | Users, devices, dashboards, and a time-series collection for readings. |
-| **nginx** | Serves the built frontend and reverse-proxies `/api` and `/socket.io` to the API, so the browser sees a single origin. |
-| **Web app** | React + Vite SPA: Login, Dashboard, Devices, Device detail. |
-| **Simulator** | Container that publishes realistic readings for a few demo devices; rate is configurable for load testing. |
+| Component       | Responsibility                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Mosquitto**   | MQTT broker. Dynamic Security plugin stores device clients and ACLs; each device may only publish to `devices/<its id>/#`. |
+| **API service** | One Node.js process (modular monolith) with modules: `auth`, `devices`, `ingest`, `telemetry`, `realtime`, `dashboards`.   |
+| **MongoDB**     | Users, devices, dashboards, and a time-series collection for readings.                                                     |
+| **nginx**       | Serves the built frontend and reverse-proxies `/api` and `/socket.io` to the API, so the browser sees a single origin.     |
+| **Web app**     | React + Vite SPA: Login, Dashboard, Devices, Device detail.                                                                |
+| **Simulator**   | Container that publishes realistic readings for a few demo devices; rate is configurable for load testing.                 |
 
 ### Tech stack
+
 TypeScript everywhere (npm workspaces: `apps/api`, `apps/web`, `packages/shared`), Node 24 LTS, Express 5, Socket.IO, MQTT.js, zod, pino, React, Vite, TanStack Query, Vitest, Supertest, Testcontainers, Playwright, Docker Compose, GitHub Actions.
 
 ## 4. Main flows
 
 ### 4.1 Ingest
+
 ```mermaid
 sequenceDiagram
     participant Dev as Device
@@ -87,22 +92,27 @@ sequenceDiagram
 The API holds a single wildcard subscription; it never subscribes per user. Invalid payloads are logged and dropped.
 
 ### 4.2 Live view
+
 1. Browser connects to Socket.IO; the auth cookie is verified during the handshake.
 2. Browser sends `device:watch { deviceId }`; the server checks `canAccess(user, device)` and joins room `device:<id>`.
 3. New readings are appended to the chart client-side (no re-fetch).
 
 ### 4.3 History
+
 `GET /api/v1/devices/:id/readings?from&to&metrics&bucket=auto` → the server picks a bucket size from the range, runs a MongoDB aggregation grouped by time bucket, and returns `{ t, count, <metric>: { min, avg, max } }` per bucket.
 
 ### 4.4 Register a device
+
 1. `POST /api/v1/devices` creates the device document.
 2. The API creates a broker client and ACL via Dynamic Security admin commands.
 3. The response contains the generated secret, shown once.
 
 ### 4.5 Broker reconciliation
+
 Devices live in MongoDB and broker clients live in Mosquitto: two sources of truth. On startup (and after any failed broker call), the API reconciles them: create missing clients, delete orphaned ones. MongoDB is authoritative.
 
 ### 4.6 Device online/offline
+
 Devices set an MQTT Last Will on `devices/<id>/status` (`offline`) and publish `online` on connect. The API forwards status changes as `device:status` events. `lastSeenAt` is the fallback signal.
 
 ## 5. Data model
@@ -110,50 +120,54 @@ Devices set an MQTT Last Will on `devices/<id>/status` (`offline`) and publish `
 Design rule: model for the queries the app runs.
 
 ### `users`
-| Field | Notes |
-|---|---|
-| `email` | unique, lowercased; used for login |
-| `passwordHash` | never the raw password |
-| `displayName` | |
-| `createdAt`, `updatedAt` | |
+
+| Field                    | Notes                              |
+| ------------------------ | ---------------------------------- |
+| `email`                  | unique, lowercased; used for login |
+| `passwordHash`           | never the raw password             |
+| `displayName`            |                                    |
+| `createdAt`, `updatedAt` |                                    |
 
 ### `devices`
-| Field | Notes |
-|---|---|
-| `ownerId` | indexed; all access checks go through `canAccess(user, device)` |
-| `name` | unique per owner: index `{ ownerId: 1, name: 1 }` |
-| `type` | `"env-sensor"`; payload schema per type lives in code |
-| `location` | optional, editable metadata (not part of the topic) |
-| `lastSeenAt` | online = seen within the last 60 s (derived, not stored) |
-| `lastReading` | denormalized `{ temperature, humidity, battery }` for the device list |
-| `createdAt`, `updatedAt` | |
+
+| Field                    | Notes                                                                 |
+| ------------------------ | --------------------------------------------------------------------- |
+| `ownerId`                | indexed; all access checks go through `canAccess(user, device)`       |
+| `name`                   | unique per owner: index `{ ownerId: 1, name: 1 }`                     |
+| `type`                   | `"env-sensor"`; payload schema per type lives in code                 |
+| `location`               | optional, editable metadata (not part of the topic)                   |
+| `lastSeenAt`             | online = seen within the last 60 s (derived, not stored)              |
+| `lastReading`            | denormalized `{ temperature, humidity, battery }` for the device list |
+| `createdAt`, `updatedAt` |                                                                       |
 
 MQTT topics are derived from the ID and not stored.
 
 ### `readings` (time-series collection)
-| Field | Notes |
-|---|---|
-| `ts` | time field; the device-reported timestamp |
-| `meta.deviceId` | meta field; readings are bucketed per device |
-| `temperature`, `humidity`, `battery` | numeric metrics for `env-sensor` |
-| `receivedAt` | server receive time, kept for debugging |
+
+| Field                                | Notes                                        |
+| ------------------------------------ | -------------------------------------------- |
+| `ts`                                 | time field; the device-reported timestamp    |
+| `meta.deviceId`                      | meta field; readings are bucketed per device |
+| `temperature`, `humidity`, `battery` | numeric metrics for `env-sensor`             |
+| `receivedAt`                         | server receive time, kept for debugging      |
 
 `expireAfterSeconds: 604800` (7 days). Deleting a device deletes its readings immediately.
 
 ### `dashboards`
-| Field | Notes |
-|---|---|
-| `ownerId` | one dashboard per user for now |
+
+| Field       | Notes                                                     |
+| ----------- | --------------------------------------------------------- |
+| `ownerId`   | one dashboard per user for now                            |
 | `widgets[]` | embedded: `{ id, deviceId, metrics[], chartType, range }` |
 
 Widgets are embedded (small, bounded, always loaded with the dashboard); readings are a separate collection (unbounded).
 
 ## 6. MQTT topics
 
-| Topic | Direction | Payload |
-|---|---|---|
-| `devices/<id>/telemetry` | device → broker | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40, "battery": 87 }` |
-| `devices/<id>/status` | device → broker (retained, Last Will) | `online` / `offline` |
+| Topic                    | Direction                             | Payload                                                                      |
+| ------------------------ | ------------------------------------- | ---------------------------------------------------------------------------- |
+| `devices/<id>/telemetry` | device → broker                       | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40, "battery": 87 }` |
+| `devices/<id>/status`    | device → broker (retained, Last Will) | `online` / `offline`                                                         |
 
 Topics contain only immutable identifiers. Grouping such as location is stored as metadata in the database.
 
@@ -161,33 +175,34 @@ Topics contain only immutable identifiers. Grouping such as location is stored a
 
 All routes are under `/api/v1`, use JSON, and require authentication except register, login and health. Authentication uses a JWT in an `httpOnly`, `Secure`, `SameSite=Strict` cookie.
 
-| Method & path | Success | Errors |
-|---|---|---|
-| `POST /auth/register` | 201 | 400, 409 |
-| `POST /auth/login` | 200 | 401 (same message for unknown email or wrong password) |
-| `POST /auth/logout` | 204 | |
-| `GET /auth/me` | 200 | 401 |
-| `GET /devices?search&status&page&limit` | 200 `{ data, pagination }` | 400 |
-| `POST /devices` | 201 device + credentials (once) | 400, 409 |
-| `GET /devices/:id` | 200 | 404 |
-| `PATCH /devices/:id` | 200 | 400, 404, 409 |
-| `DELETE /devices/:id` | 204 | 404 |
-| `POST /devices/:id/credentials/rotate` | 200 new secret | 404 |
-| `GET /devices/:id/readings?from&to&metrics&bucket` | 200 | 400 (bad range / > 7 days), 404 |
-| `GET /dashboard` | 200 | |
-| `PUT /dashboard` | 200 | 400, 404 (widget references a device you don't own) |
-| `GET /health/live`, `GET /health/ready` | 200 / 503 | (unversioned, no auth) |
+| Method & path                                      | Success                         | Errors                                                 |
+| -------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
+| `POST /auth/register`                              | 201                             | 400, 409                                               |
+| `POST /auth/login`                                 | 200                             | 401 (same message for unknown email or wrong password) |
+| `POST /auth/logout`                                | 204                             |                                                        |
+| `GET /auth/me`                                     | 200                             | 401                                                    |
+| `GET /devices?search&status&page&limit`            | 200 `{ data, pagination }`      | 400                                                    |
+| `POST /devices`                                    | 201 device + credentials (once) | 400, 409                                               |
+| `GET /devices/:id`                                 | 200                             | 404                                                    |
+| `PATCH /devices/:id`                               | 200                             | 400, 404, 409                                          |
+| `DELETE /devices/:id`                              | 204                             | 404                                                    |
+| `POST /devices/:id/credentials/rotate`             | 200 new secret                  | 404                                                    |
+| `GET /devices/:id/readings?from&to&metrics&bucket` | 200                             | 400 (bad range / > 7 days), 404                        |
+| `GET /dashboard`                                   | 200                             |                                                        |
+| `PUT /dashboard`                                   | 200                             | 400, 404 (widget references a device you don't own)    |
+| `GET /health/live`, `GET /health/ready`            | 200 / 503                       | (unversioned, no auth)                                 |
 
 - **Not-owned resources return 404, not 403**, so a user cannot discover which IDs exist.
 - **Error shape** (everywhere): `{ "error": { "code": "DEVICE_NOT_FOUND", "message": "…", "details": [] } }`.
 
 ### Socket.IO events
-| Event | Direction | Payload |
-|---|---|---|
-| `device:watch` | client → server | `{ deviceId }`, acknowledged with `{ ok }` or an error |
-| `device:unwatch` | client → server | `{ deviceId }` |
-| `reading` | server → client | `{ deviceId, ts, temperature, humidity, battery }` |
-| `device:status` | server → client | `{ deviceId, online }` |
+
+| Event            | Direction       | Payload                                                |
+| ---------------- | --------------- | ------------------------------------------------------ |
+| `device:watch`   | client → server | `{ deviceId }`, acknowledged with `{ ok }` or an error |
+| `device:unwatch` | client → server | `{ deviceId }`                                         |
+| `reading`        | server → client | `{ deviceId, ts, temperature, humidity, battery }`     |
+| `device:status`  | server → client | `{ deviceId, online }`                                 |
 
 ## 8. Testing strategy
 
@@ -206,6 +221,7 @@ All routes are under `/api/v1`, use JSON, and require authentication except regi
 ## 10. Scaling beyond (~1,000 msg/s)
 
 Seams built in from day one: batched writes, a shared-subscription topic name, and the ingest module behind a clean interface. At higher load:
+
 1. **Batch inserts** (e.g. every 200 ms or 500 messages); trade-off: latency vs. per-message overhead.
 2. **Run multiple API instances:** MQTT 5 shared subscriptions split messages between them, and the Socket.IO Redis adapter broadcasts across instances.
 3. **Backpressure:** a durable buffer (Redis Streams / NATS JetStream / Kafka) between broker and ingest workers; ingest becomes its own service.
@@ -216,9 +232,9 @@ Seams built in from day one: batched writes, a shared-subscription topic name, a
 
 ## 11. Decisions
 
-| ADR | Decision |
-|---|---|
-| 0001 | Modular monolith instead of microservices |
+| ADR  | Decision                                                                       |
+| ---- | ------------------------------------------------------------------------------ |
+| 0001 | Modular monolith instead of microservices                                      |
 | 0002 | Mosquitto Dynamic Security for device credentials, with startup reconciliation |
 
 ## 12. Development workflow
