@@ -9,5 +9,13 @@
   "engines": {
     "node": ">=24"
   },
-  "scripts": {}
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
 }
