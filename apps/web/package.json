@@ -1,0 +1,7 @@
+{
+  "name": "@dd/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "React frontend",
+  "type": "module"
+}

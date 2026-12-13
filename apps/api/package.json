@@ -1,0 +1,7 @@
+{
+  "name": "@dd/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Backend API: auth, devices, MQTT ingest, telemetry queries, Socket.IO",
+  "type": "module"
+}
