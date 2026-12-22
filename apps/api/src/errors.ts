@@ -1,0 +1,43 @@
+import type { ErrorRequestHandler } from "express";
+import { ZodError } from "zod";
+import type { ApiErrorBody } from "@dd/shared";
+
+export class AppError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "AppError";
+  }
+}
+
+export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  if (err instanceof AppError) {
+    const body: ApiErrorBody = {
+      error: { code: err.code, message: err.message, details: err.details },
+    };
+    res.status(err.status).json(body);
+    return;
+  }
+
+  if (err instanceof ZodError) {
+    const body: ApiErrorBody = {
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Invalid request data",
+        details: err.issues,
+      },
+    };
+    res.status(400).json(body);
+    return;
+  }
+
+  console.error(err); // full error stays in the server log only
+  const body: ApiErrorBody = {
+    error: { code: "INTERNAL_ERROR", message: "Internal server error" },
+  };
+  res.status(500).json(body);
+};
