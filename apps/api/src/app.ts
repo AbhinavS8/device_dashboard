@@ -1,6 +1,5 @@
 import express, { type Express } from "express";
-import { errorHandler } from "./errors.js";
-import { AppError } from "./errors.js";
+import { AppError, errorHandler } from "./errors.js";
 
 export function createApp() {
   const app: Express = express();

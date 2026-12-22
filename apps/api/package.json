@@ -8,8 +8,8 @@
     "dev": "tsx watch --env-file=.env src/index.ts",
     "build": "tsc -b",
     "start": "node --env-file-if-exists=.env dist/index.js",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "vitest run --dir src",
+    "test:watch": "vitest --dir src"
   },
   "dependencies": {
     "@dd/shared": "workspace:*",

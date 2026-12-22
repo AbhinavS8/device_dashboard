@@ -3,20 +3,19 @@ import request from "supertest";
 import { createApp } from "./app.js";
 
 describe("createApp", () => {
+  it("checks if server is up", async () => {
+    //make request to health and it should return 200 ok
+    const res = await request(createApp()).get("/health/live");
 
-    it("checks if server is up", async () => {
-        //make request to health and it should return 200 ok
-        const res = await request(createApp()).get("/health/live");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ok" });
+  });
 
-        expect(res.status).toBe(200);
-        expect(res.body).toEqual({ status: "ok" });
-    })
+  it("returns 404 if a route is unknown", async () => {
+    //checks if status is 404 for an unknown route
+    const res = await request(createApp()).get("/routeofdoom");
 
-    it("returns 404 if a route is unknown", async () => {
-        //checks if status is 404 for an unknown route
-        const res = await request(createApp()).get("/routeofdoom");
-
-        expect(res.status).toBe(404);
-        expect(res.body).toMatchObject({ error: { code: "NOT_FOUND" } });
-    })
-})
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ error: { code: "NOT_FOUND" } });
+  });
+});
