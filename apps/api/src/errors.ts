@@ -14,7 +14,7 @@ export class AppError extends Error {
   }
 }
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof AppError) {
     const body: ApiErrorBody = {
       error: { code: err.code, message: err.message, details: err.details },
@@ -35,7 +35,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
 
-  console.error(err); // full error stays in the server log only
+  req.log.error({ err }, "unhandled error"); // full error stays in the server log only
   const body: ApiErrorBody = {
     error: { code: "INTERNAL_ERROR", message: "Internal server error" },
   };

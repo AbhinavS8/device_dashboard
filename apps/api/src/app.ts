@@ -1,12 +1,16 @@
 import express, { type Express } from "express";
 import { AppError, errorHandler } from "./errors.js";
+import { pinoHttp } from "pino-http";
+import type { Logger } from "pino";
 
-export function createApp() {
+export function createApp(logger: Logger) {
   const app: Express = express();
 
+  // First, so every request has req.log, even one whose body fails to parse.
+  app.use(pinoHttp({ logger }));
   app.use(express.json());
 
-  app.get("/health/live", (req, res) => {
+  app.get("/health/live", (_req, res) => {
     res.status(200).json({ status: "ok" });
   });
 
