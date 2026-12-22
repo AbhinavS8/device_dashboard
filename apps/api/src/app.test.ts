@@ -21,4 +21,13 @@ describe("createApp", () => {
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ error: { code: "NOT_FOUND" } });
   });
+
+  it("returns 400 if a request body has invalid JSON", async () => {
+    const res = await request(createApp(logger))
+      .post("/someroute")
+      .set("Content-Type", "application/json")
+      .send("{bad");
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ error: { code: "INVALID_JSON" } });
+  });
 });

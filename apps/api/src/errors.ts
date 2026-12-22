@@ -35,6 +35,18 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return;
   }
 
+  // return 400 instead of 500 in case invalid JSON
+  if ((err as { type?: string }).type === "entity.parse.failed") {
+    const body: ApiErrorBody = {
+      error: {
+        code: "INVALID_JSON",
+        message: "Invalid JSON format in request body",
+      },
+    };
+    res.status(400).json(body);
+    return;
+  }
+
   req.log.error({ err }, "unhandled error"); // full error stays in the server log only
   const body: ApiErrorBody = {
     error: { code: "INTERNAL_ERROR", message: "Internal server error" },
