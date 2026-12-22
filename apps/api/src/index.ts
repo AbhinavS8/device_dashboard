@@ -1,5 +1,12 @@
-import { DEVICE_TYPES } from "@dd/shared";
+import { createApp } from "./app.js";
+import { loadConfig } from "./config.js";
 
-// Placeholder entry point. Proves the workspace wiring works:
-// this app imports from @dd/shared and compiles under strict settings.
-console.log(`api skeleton ready. Supported device types: ${DEVICE_TYPES.join(", ")}`);
+const app = createApp();
+const config = loadConfig();
+
+app.listen(config.PORT, (error) => {
+  if (error) {
+    throw error;
+  }
+  console.log(`API listening on port ${config.PORT}`);
+});
