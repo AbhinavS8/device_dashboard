@@ -14,6 +14,13 @@ export function createApp(logger: Logger, isReady: () => boolean) {
     res.status(200).json({ status: "ok" });
   });
 
+  app.get("/health/ready", (_req, res) => {
+    if (!isReady()) {
+      throw new AppError(503, "NOT_READY", "Service is not ready");
+    }
+    res.status(200).json({ status: "ok" });
+  });
+
   app.use((req) => {
     throw new AppError(404, "NOT_FOUND", `Route ${req.method} ${req.path} not found`);
   });
