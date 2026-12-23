@@ -3,7 +3,7 @@ import { AppError, errorHandler } from "./errors.js";
 import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
 
-export function createApp(logger: Logger) {
+export function createApp(logger: Logger, isReady: () => boolean) {
   const app: Express = express();
 
   // First, so every request has req.log, even one whose body fails to parse.

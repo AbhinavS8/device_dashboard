@@ -5,7 +5,9 @@ import mongoose from "mongoose";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
-const app = createApp(logger);
+// A function, so /health/ready checks the connection on every request.
+const isReady = () => mongoose.connection.readyState === mongoose.ConnectionStates.connected;
+const app = createApp(logger, isReady);
 try {
   await mongoose.connect(config.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
 } catch (err) {
