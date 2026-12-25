@@ -13,7 +13,7 @@ describe("password hashing", () => {
   it("rejects a wrong password", async () => {
     const hash = await hashPassword(PASSWORD);
 
-    expect(await verifyPassword(hash,"wrong password")).toBe(false);
+    expect(await verifyPassword(hash, "wrong password")).toBe(false);
   });
 
   it("gives a different hash each time, because of the salt", async () => {

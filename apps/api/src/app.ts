@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import { AppError, errorHandler } from "./errors.js";
 import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
+import { authRouter } from "./auth/routes.js";
 
 export function createApp(logger: Logger, isReady: () => boolean) {
   const app: Express = express();
@@ -20,6 +21,8 @@ export function createApp(logger: Logger, isReady: () => boolean) {
     }
     res.status(200).json({ status: "ok" });
   });
+
+  app.use("/api/v1/auth", authRouter);
 
   app.use((req) => {
     throw new AppError(404, "NOT_FOUND", `Route ${req.method} ${req.path} not found`);

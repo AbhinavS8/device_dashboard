@@ -1,4 +1,5 @@
 import { createApp } from "./app.js";
+import { User } from "./auth/user.model.js";
 import { loadConfig } from "./config.js";
 import { createLogger } from "./logger.js";
 import mongoose from "mongoose";
@@ -10,6 +11,7 @@ const isReady = () => mongoose.connection.readyState === mongoose.ConnectionStat
 const app = createApp(logger, isReady);
 try {
   await mongoose.connect(config.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
+  await User.init();
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");
   process.exit(1);
