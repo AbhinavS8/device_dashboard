@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 
-// 1. The schema: what one stored user looks like
 const userSchema = new mongoose.Schema(
   {
     displayName: { type: String, required: true },

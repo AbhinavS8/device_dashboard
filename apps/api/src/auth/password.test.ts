@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { hashPassword, verifyPassword } from "./password.js";
 
-const PASSWORD = "correct horse battery";
+const PASSWORD = "true husser";
 
 describe("password hashing", () => {
   it("accepts the right password", async () => {
