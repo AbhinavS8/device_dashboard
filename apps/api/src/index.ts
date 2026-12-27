@@ -1,10 +1,25 @@
 import { createApp } from "./app.js";
+import { User } from "./auth/user.model.js";
 import { loadConfig } from "./config.js";
 import { createLogger } from "./logger.js";
+import mongoose from "mongoose";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
-const app = createApp(logger);
+// A function, so /health/ready checks the connection on every request.
+const isReady = () => mongoose.connection.readyState === mongoose.ConnectionStates.connected;
+const authOptions = {
+  jwtSecret: config.JWT_SECRET,
+  secureCookie: config.NODE_ENV === "production",
+};
+const app = createApp(logger, isReady, authOptions);
+try {
+  await mongoose.connect(config.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
+  await User.init();
+} catch (err) {
+  logger.fatal({ err }, "could not connect to mongodb");
+  process.exit(1);
+}
 
 app.listen(config.PORT, (error) => {
   if (error) {
