@@ -2,11 +2,11 @@ import express, { type Express } from "express";
 import { AppError, errorHandler } from "./errors.js";
 import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
-import { authRouter } from "./auth/routes.js";
+import { createAuthRouter, type AuthOptions } from "./auth/routes.js";
 
-export function createApp(logger: Logger, isReady: () => boolean) {
+export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOptions) {
   const app: Express = express();
-
+  const authRouter = createAuthRouter(auth);
   // First, so every request has req.log, even one whose body fails to parse.
   app.use(pinoHttp({ logger }));
   app.use(express.json());
