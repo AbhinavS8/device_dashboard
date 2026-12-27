@@ -13,6 +13,12 @@ export type AuthOptions = { jwtSecret: string; secureCookie: boolean };
 export function createAuthRouter(options: AuthOptions): Router {
   const authRouter = Router();
 
+  const cookieOptions = {
+    httpOnly: true,
+    secure: options.secureCookie,
+    sameSite: "strict",
+  } as const;
+
   authRouter.post("/register", async (req, res) => {
     const input = registerSchema.parse(req.body);
 
@@ -45,15 +51,16 @@ export function createAuthRouter(options: AuthOptions): Router {
 
     const token = await createToken(user.id, options.jwtSecret);
     res.cookie("token", token, {
-      httpOnly: true,
-      secure: options.secureCookie,
-      sameSite: "strict",
+      ...cookieOptions,
       maxAge: 24 * 60 * 60 * 1000, // 1 day in ms, same as the token
     });
     res.status(200).json({ id: user.id, email: user.email, displayName: user.displayName });
   });
 
-  // authRouter.post("/logout", async (req, res) => {});
+  authRouter.post("/logout", (req, res) => {
+    res.clearCookie("token", cookieOptions);
+    res.status(204).end();
+  });
 
   return authRouter;
 }

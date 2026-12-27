@@ -8,6 +8,7 @@ import { User } from "./user.model.js";
 
 const REGISTER = "/api/v1/auth/register";
 const LOGIN = "/api/v1/auth/login";
+const LOGOUT = "/api/v1/auth/logout";
 const validUser = { email: "abhi@example.com", password: "password", displayName: "Abhi" };
 
 const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCookie: false };
@@ -110,5 +111,14 @@ describe("POST /auth/login", () => {
     expect(cookie).toMatch(/^token=eyJ/);
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Strict");
+  });
+});
+
+describe("POST /auth/logout", () => {
+  it("expires the token and returns 204", async () => {
+    const res = await request(app).post(LOGOUT);
+
+    expect(res.status).toBe(204);
+    expect(String(res.headers["set-cookie"])).toContain("token=;");
   });
 });
