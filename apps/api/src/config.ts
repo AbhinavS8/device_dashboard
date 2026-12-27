@@ -8,6 +8,7 @@ const schema = z.object({
   MONGO_URI: z
     .string()
     .regex(/^mongodb(\+srv)?:\/\//, "must start with mongodb:// or mongodb+srv://"),
+    JWT_SECRET: z.string().min(32),
 });
 
 export type Config = z.infer<typeof schema>;
