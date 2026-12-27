@@ -7,6 +7,7 @@ import { createApp } from "../app.js";
 import { User } from "./user.model.js";
 
 const REGISTER = "/api/v1/auth/register";
+const LOGIN = "/api/v1/auth/login";
 const validUser = { email: "abhi@example.com", password: "password", displayName: "Abhi" };
 
 const app = createApp(pino({ level: "silent" }), () => true);
@@ -50,6 +51,50 @@ describe("POST /auth/register", () => {
     const res = await request(app)
       .post(REGISTER)
       .send({ ...validUser, password: "short" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+  });
+});
+
+describe("POST /auth/login", () => {
+  beforeEach(async () => {
+    await request(app).post(REGISTER).send(validUser);
+  });
+
+  it("returns 200 and the user when the password is right", async () => {
+    const res = await request(app)
+      .post(LOGIN)
+      .send({ email: validUser.email, password: validUser.password });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ email: "abhi@example.com", displayName: "Abhi" });
+    expect(res.body).not.toHaveProperty("passwordHash");
+  });
+
+  it("returns 401 when the password is wrong", async () => {
+    const res = await request(app)
+      .post(LOGIN)
+      .send({ email: validUser.email, password: "wrong password" });
+
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({ error: { code: "INVALID_CREDENTIALS" } });
+  });
+
+  it("gives an unknown email the same response as a wrong password", async () => {
+    const wrongPassword = await request(app)
+      .post(LOGIN)
+      .send({ email: validUser.email, password: "wrong password" });
+    const unknownEmail = await request(app)
+      .post(LOGIN)
+      .send({ email: "nobody@example.com", password: "wrong password" });
+
+    expect(unknownEmail.status).toBe(401);
+    expect(unknownEmail.body).toEqual(wrongPassword.body);
+  });
+
+  it("returns 400 when the password is missing", async () => {
+    const res = await request(app).post(LOGIN).send({ email: validUser.email });
 
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
