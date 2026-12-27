@@ -3,6 +3,7 @@ import { AppError, errorHandler } from "./errors.js";
 import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
 import { createAuthRouter, type AuthOptions } from "./auth/routes.js";
+import cookieParser from "cookie-parser";
 
 export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOptions) {
   const app: Express = express();
@@ -10,6 +11,9 @@ export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOpti
   // First, so every request has req.log, even one whose body fails to parse.
   app.use(pinoHttp({ logger }));
   app.use(express.json());
+
+  // for auth
+  app.use(cookieParser());
 
   app.get("/health/live", (_req, res) => {
     res.status(200).json({ status: "ok" });

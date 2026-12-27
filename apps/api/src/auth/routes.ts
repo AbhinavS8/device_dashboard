@@ -5,6 +5,7 @@ import { User } from "./user.model.js";
 import mongoose from "mongoose";
 import { AppError } from "../errors.js";
 import { createToken } from "./token.js";
+import { createRequireAuth } from "./auth-middleware.js";
 
 const DUMMY_HASH = await hashPassword("abcdefgh");
 
@@ -60,6 +61,16 @@ export function createAuthRouter(options: AuthOptions): Router {
   authRouter.post("/logout", (req, res) => {
     res.clearCookie("token", cookieOptions);
     res.status(204).end();
+  });
+
+  authRouter.get("/me", createRequireAuth(options.jwtSecret), async (_req, res) => {
+    const user = await User.findById(res.locals.userId);
+
+    if (!user) {
+      throw new AppError(401, "UNAUTHENTICATED", "user is not authenticated");
+    }
+
+    res.status(200).json({ id: user.id, email: user.email, displayName: user.displayName });
   });
 
   return authRouter;
