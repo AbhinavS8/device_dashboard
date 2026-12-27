@@ -9,6 +9,7 @@ import { User } from "./user.model.js";
 const REGISTER = "/api/v1/auth/register";
 const LOGIN = "/api/v1/auth/login";
 const LOGOUT = "/api/v1/auth/logout";
+const ME = "/api/v1/auth/me";
 const validUser = { email: "abhi@example.com", password: "password", displayName: "Abhi" };
 
 const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCookie: false };
@@ -120,5 +121,54 @@ describe("POST /auth/logout", () => {
 
     expect(res.status).toBe(204);
     expect(String(res.headers["set-cookie"])).toContain("token=;");
+  });
+});
+
+describe("GET /auth/me", () => {
+  // An agent keeps cookies between requests, like a browser does.
+  async function loggedInAgent() {
+    const agent = request.agent(app);
+    await agent.post(REGISTER).send(validUser);
+    await agent.post(LOGIN).send({ email: validUser.email, password: validUser.password });
+    return agent;
+  }
+
+  it("returns 200 and the logged-in user", async () => {
+    const agent = await loggedInAgent();
+    const res = await agent.get(ME);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ email: "abhi@example.com", displayName: "Abhi" });
+    expect(res.body).not.toHaveProperty("passwordHash");
+  });
+
+  it("returns 401 without a cookie", async () => {
+    const res = await request(app).get(ME);
+
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
+  });
+
+  it("returns 401 for a made-up token", async () => {
+    const res = await request(app).get(ME).set("Cookie", "token=abc");
+
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
+  });
+
+  it("returns 401 after logging out", async () => {
+    const agent = await loggedInAgent();
+    await agent.post(LOGOUT);
+    const res = await agent.get(ME);
+
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 401 when the account no longer exists", async () => {
+    const agent = await loggedInAgent();
+    await User.deleteMany({});
+    const res = await agent.get(ME);
+
+    expect(res.status).toBe(401);
   });
 });
