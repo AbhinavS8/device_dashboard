@@ -100,4 +100,15 @@ describe("POST /auth/login", () => {
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
   });
+
+  it("sets the token in an HttpOnly cookie", async () => {
+    const res = await request(app)
+      .post(LOGIN)
+      .send({ email: validUser.email, password: validUser.password });
+    const cookie = String(res.headers["set-cookie"]);
+
+    expect(cookie).toMatch(/^token=eyJ/);
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Strict");
+  });
 });

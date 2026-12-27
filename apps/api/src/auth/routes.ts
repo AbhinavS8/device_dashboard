@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from "./password.js";
 import { User } from "./user.model.js";
 import mongoose from "mongoose";
 import { AppError } from "../errors.js";
+import { createToken } from "./token.js";
 
 const DUMMY_HASH = await hashPassword("abcdefgh");
 
@@ -42,8 +43,17 @@ export function createAuthRouter(options: AuthOptions): Router {
       throw new AppError(401, "INVALID_CREDENTIALS", "Invalid email or password");
     }
 
+    const token = await createToken(user.id, options.jwtSecret);
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: options.secureCookie,
+      sameSite: "strict",
+      maxAge: 24 * 60 * 60 * 1000, // 1 day in ms, same as the token
+    });
     res.status(200).json({ id: user.id, email: user.email, displayName: user.displayName });
   });
+
+  // authRouter.post("/logout", async (req, res) => {});
 
   return authRouter;
 }
