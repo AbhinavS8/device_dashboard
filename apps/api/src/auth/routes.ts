@@ -1,9 +1,11 @@
 import { Router } from "express";
-import { registerSchema } from "./schemas.js";
-import { hashPassword } from "./password.js";
+import { loginSchema, registerSchema } from "./schemas.js";
+import { hashPassword, verifyPassword } from "./password.js";
 import { User } from "./user.model.js";
 import mongoose from "mongoose";
 import { AppError } from "../errors.js";
+
+const DUMMY_HASH = await hashPassword("abcdefgh");
 
 export const authRouter: Router = Router();
 authRouter.post("/register", async (req, res) => {
@@ -23,4 +25,18 @@ authRouter.post("/register", async (req, res) => {
     }
     throw err;
   }
+});
+
+authRouter.post("/login", async (req, res) => {
+  const input = loginSchema.parse(req.body);
+
+  const user = await User.findOne({ email: input.email });
+  // Always verify something, so an unknown email takes as long as a wrong password.
+  const passwordOk = await verifyPassword(user?.passwordHash ?? DUMMY_HASH, input.password);
+
+  if (!user || !passwordOk) {
+    throw new AppError(401, "INVALID_CREDENTIALS", "Invalid email or password");
+  }
+
+  res.status(200).json({ id: user.id, email: user.email, displayName: user.displayName });
 });
