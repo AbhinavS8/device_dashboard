@@ -10,8 +10,7 @@ const REGISTER = "/api/v1/auth/register";
 const LOGIN = "/api/v1/auth/login";
 const validUser = { email: "abhi@example.com", password: "password", displayName: "Abhi" };
 
-const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCookie: false };
-const app = createApp(pino({ level: "silent" }), () => true, auth);
+const app = createApp(pino({ level: "silent" }), () => true);
 let mongo: StartedMongoDBContainer;
 
 beforeAll(async () => {

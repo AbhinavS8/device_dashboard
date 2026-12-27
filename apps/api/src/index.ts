@@ -8,11 +8,7 @@ const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
 // A function, so /health/ready checks the connection on every request.
 const isReady = () => mongoose.connection.readyState === mongoose.ConnectionStates.connected;
-const authOptions = {
-  jwtSecret: config.JWT_SECRET,
-  secureCookie: config.NODE_ENV === "production",
-};
-const app = createApp(logger, isReady, authOptions);
+const app = createApp(logger, isReady);
 try {
   await mongoose.connect(config.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
   await User.init();
