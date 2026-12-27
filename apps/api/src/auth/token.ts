@@ -11,12 +11,12 @@ export function createToken(userId: string, secret: string): Promise<string> {
 }
 
 export async function verifyToken(token: string, secret: string): Promise<string> {
-    const key = new TextEncoder().encode(secret);
+  const key = new TextEncoder().encode(secret);
 
-    const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
-    
-    if (!payload.sub) {
-        throw new Error("token has no user id");
-    }
-    return payload.sub;
+  const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
+
+  if (!payload.sub) {
+    throw new Error("token has no user id");
+  }
+  return payload.sub;
 }
