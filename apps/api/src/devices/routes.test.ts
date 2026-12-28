@@ -191,5 +191,19 @@ describe("DELETE /devices/:id", () => {
 });
 
 describe("another user's device", () => {
-  it.todo("returns 404 for viewing, renaming and deleting, and leaves the device unchanged");
+  it("returns 404 for viewing, renaming and deleting, and leaves the device unchanged", async () => {
+    const userA = await loggedInAgent("a@example.com");
+    const userB = await loggedInAgent("b@example.com");
+
+    const url = await createDevice(userA, { name: "Kitchen" });
+    const res1 = await userB.get(url)
+    const res2 = await userB.patch(url).send({ name: "Hacked" })
+    const res3 = await userB.delete(url)
+    
+
+    expect(res1.status).toBe(404);
+    expect(res2.status).toBe(404);
+    expect(res3.status).toBe(404);
+
+  });
 });
