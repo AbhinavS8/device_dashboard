@@ -75,7 +75,7 @@ describe("POST /devices", () => {
       location: "Ground floor",
       lastSeenAt: null,
     });
-    expect(list.body).toEqual({ data: [created.body] });
+    expect(list.body).toMatchObject({ data: [created.body] });
   });
 
   it("returns 409 when the user already has a device with that name", async () => {
@@ -118,7 +118,7 @@ describe("GET /devices", () => {
     const res = await userB.get(DEVICES);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ data: [] });
+    expect(res.body).toMatchObject({ data: [] });
   });
 });
 

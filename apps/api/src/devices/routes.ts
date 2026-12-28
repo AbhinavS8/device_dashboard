@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { createRequireAuth } from "../auth/auth-middleware.js";
 import { Device } from "./device.model.js";
-import { createDeviceSchema, updateDeviceSchema } from "./schemas.js";
+import { createDeviceSchema, listDevicesSchema, updateDeviceSchema } from "./schemas.js";
 import mongoose from "mongoose";
 import { AppError } from "../errors.js";
 
@@ -40,9 +40,24 @@ export function createDevicesRouter(jwtSecret: string): Router {
     next();
   });
 
-  devicesRouter.get("/", async (_req, res) => {
-    const devices = await Device.find({ ownerId: res.locals.userId as string }).sort({ name: 1 });
-    res.status(200).json({ data: devices.map(toResponse) });
+  devicesRouter.get("/", async (req, res) => {
+    const params = listDevicesSchema.parse(req.query);
+
+    const filter = { ownerId: res.locals.userId as string };
+    //skip page-1 * limit values
+    const devices = await Device.find(filter)
+      .sort({ name: 1 })
+      .skip((params.page - 1) * params.limit)
+      .limit(params.limit);
+
+    const total = await Device.countDocuments(filter);
+
+    res
+      .status(200)
+      .json({
+        data: devices.map(toResponse),
+        pagination: { page: params.page, limit: params.limit, total: total },
+      });
   });
 
   devicesRouter.post("/", async (req, res) => {

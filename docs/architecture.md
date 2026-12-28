@@ -237,6 +237,22 @@ Seams built in from day one: batched writes, a shared-subscription topic name, a
 | 0001 | Modular monolith instead of microservices                                      |
 | 0002 | Mosquitto Dynamic Security for device credentials, with startup reconciliation |
 
-## 12. Development workflow
+## 12. Roadmap
+
+| Phase                        | Scope                                                          |
+| ---------------------------- | -------------------------------------------------------------- |
+| 0. Skeleton                  | pnpm workspaces, TypeScript, ESLint, Prettier, CI              |
+| 1. API core                  | config, errors, logging, health checks                         |
+| 2. Auth                      | register, login, logout, `/auth/me`, auth middleware           |
+| 3. Devices                   | create, list, search, rename and delete, with ownership checks |
+| 4. MQTT ingestion            | broker, credentials per device, stored readings, simulator     |
+| 5. Live updates              | Socket.IO with one room per device                             |
+| 6. History and dashboard API | readings over a time range, saved widgets, OpenAPI docs        |
+| 7. Frontend                  | React app; may be split into smaller phases                    |
+| 8. Polish                    | Dockerfiles, health checks in Compose, README, demo GIF        |
+
+MQTT credentials arrive in phase 4, so until then `POST /devices` returns the device without them.
+
+## 13. Development workflow
 
 One branch per phase (`phase-0-setup`, …) → pull request into `v2` → CI must pass → merge. When the rewrite is complete, `v2` is merged into `main`. Commits follow Conventional Commits.

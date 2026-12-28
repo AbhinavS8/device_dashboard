@@ -6,3 +6,8 @@ export const createDeviceSchema = z.object({
 });
 
 export const updateDeviceSchema = createDeviceSchema.partial();
+
+export const listDevicesSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
