@@ -48,5 +48,31 @@ export function createDevicesRouter(jwtSecret: string): Router {
     }
   });
 
+  devicesRouter.get("/:id", async (req, res) => {
+    const device = await Device.findOne({
+      _id: req.params.id,
+      ownerId: res.locals.userId as string,
+    });
+
+    if (!device) {
+      throw new AppError(404, "DEVICE_NOT_FOUND", "device not found");
+    }
+
+    res.status(200).json(toResponse(device));
+  });
+
+  devicesRouter.delete("/:id", async (req, res) => {
+    const device = await Device.findOneAndDelete({
+      _id: req.params.id,
+      ownerId: res.locals.userId as string,
+    });
+
+    if (!device) {
+      throw new AppError(404, "DEVICE_NOT_FOUND", "device not found");
+    }
+
+    res.status(204).end();
+  });
+
   return devicesRouter;
 }
