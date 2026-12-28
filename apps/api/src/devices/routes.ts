@@ -27,6 +27,8 @@ function throwDeviceError(err: unknown): never {
   throw err;
 }
 
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export function createDevicesRouter(jwtSecret: string): Router {
   const devicesRouter = Router();
 
@@ -43,7 +45,14 @@ export function createDevicesRouter(jwtSecret: string): Router {
   devicesRouter.get("/", async (req, res) => {
     const params = listDevicesSchema.parse(req.query);
 
-    const filter = { ownerId: res.locals.userId as string };
+    const filter: mongoose.QueryFilter<InstanceType<typeof Device>> = {
+      ownerId: res.locals.userId as string,
+    };
+
+    if (params.search) {
+      filter.name = { $regex: escapeRegex(params.search), $options: "i" };
+    }
+
     //skip page-1 * limit values
     const devices = await Device.find(filter)
       .sort({ name: 1 })
@@ -52,12 +61,10 @@ export function createDevicesRouter(jwtSecret: string): Router {
 
     const total = await Device.countDocuments(filter);
 
-    res
-      .status(200)
-      .json({
-        data: devices.map(toResponse),
-        pagination: { page: params.page, limit: params.limit, total: total },
-      });
+    res.status(200).json({
+      data: devices.map(toResponse),
+      pagination: { page: params.page, limit: params.limit, total: total },
+    });
   });
 
   devicesRouter.post("/", async (req, res) => {
