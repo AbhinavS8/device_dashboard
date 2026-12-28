@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { createRequireAuth } from "../auth/auth-middleware.js";
 import { Device } from "./device.model.js";
+import { createDeviceSchema } from "./schemas.js";
+import mongoose from "mongoose";
+import { AppError } from "../errors.js";
 
 // The one place that decides what a device looks like to the outside.
 function toResponse(device: InstanceType<typeof Device>) {
@@ -20,6 +23,29 @@ export function createDevicesRouter(jwtSecret: string): Router {
   devicesRouter.get("/", async (_req, res) => {
     const devices = await Device.find({ ownerId: res.locals.userId as string }).sort({ name: 1 });
     res.status(200).json({ data: devices.map(toResponse) });
+  });
+
+  devicesRouter.post("/", async (req, res) => {
+    const input = createDeviceSchema.parse(req.body);
+
+    try {
+      const device = await Device.create({
+        ownerId: res.locals.userId as string,
+        name: input.name,
+        location: input.location,
+      });
+
+      res.status(201).json(toResponse(device));
+    } catch (err) {
+      if (err instanceof mongoose.mongo.MongoServerError && err.code === 11000) {
+        throw new AppError(
+          409,
+          "DEVICE_NAME_TAKEN",
+          "this name is used by another device you have created",
+        );
+      }
+      throw err;
+    }
   });
 
   return devicesRouter;

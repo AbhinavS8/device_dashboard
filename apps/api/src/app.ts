@@ -4,6 +4,7 @@ import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
 import { createAuthRouter, type AuthOptions } from "./auth/routes.js";
 import cookieParser from "cookie-parser";
+import { createDevicesRouter } from "./devices/routes.js";
 
 export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOptions) {
   const app: Express = express();
@@ -27,6 +28,7 @@ export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOpti
   });
 
   app.use("/api/v1/auth", createAuthRouter(auth));
+  app.use("/api/v1/devices", createDevicesRouter(auth.jwtSecret));
 
   app.use((req) => {
     throw new AppError(404, "NOT_FOUND", `Route ${req.method} ${req.path} not found`);
