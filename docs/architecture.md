@@ -251,7 +251,7 @@ Seams built in from day one: batched writes, a shared-subscription topic name, a
 | 7. Frontend                  | React app; may be split into smaller phases                    |
 | 8. Polish                    | Dockerfiles, health checks in Compose, README, demo GIF        |
 
-MQTT credentials arrive in phase 4, so until then `POST /devices` returns the device without them.
+MQTT credentials arrive in phase 4, so until then `POST /devices` returns the device without them. The online/offline filter (`GET /devices?status=`) and the `online` field are also part of phase 4, because nothing sets `lastSeenAt` before readings arrive.
 
 ## 13. Development workflow
 

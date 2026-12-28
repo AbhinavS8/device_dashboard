@@ -45,6 +45,11 @@ async function createDevice(agent: ReturnType<typeof request.agent>, body: objec
   return `${DEVICES}/${(res.body as { id: string }).id}`;
 }
 
+// The names in a list response, in the order they came back.
+function names(res: { body: unknown }) {
+  return (res.body as { data: { name: string }[] }).data.map((device) => device.name);
+}
+
 describe("login guard", () => {
   it("returns 401 for listing without a cookie", async () => {
     const res = await request(app).get(DEVICES);
@@ -119,6 +124,99 @@ describe("GET /devices", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ data: [] });
+  });
+});
+
+describe("GET /devices, pages", () => {
+  // Created out of order on purpose, so the tests also prove the list is sorted.
+  async function agentWithFiveDevices() {
+    const agent = await loggedInAgent("a@example.com");
+    for (const name of ["D", "B", "E", "A", "C"]) {
+      await createDevice(agent, { name });
+    }
+    return agent;
+  }
+
+  it("returns everything on page 1 when no page is asked for", async () => {
+    const agent = await agentWithFiveDevices();
+
+    const res = await agent.get(DEVICES);
+
+    expect(names(res)).toEqual(["A", "B", "C", "D", "E"]);
+    expect(res.body).toMatchObject({ pagination: { page: 1, limit: 20, total: 5 } });
+  });
+
+  it("returns the right devices for page 2", async () => {
+    const agent = await agentWithFiveDevices();
+
+    const res = await agent.get(DEVICES).query({ page: 2, limit: 2 });
+
+    expect(names(res)).toEqual(["C", "D"]);
+    expect(res.body).toMatchObject({ pagination: { page: 2, limit: 2, total: 5 } });
+  });
+
+  it("returns an empty list and the real total for a page past the end", async () => {
+    const agent = await agentWithFiveDevices();
+
+    const res = await agent.get(DEVICES).query({ page: 99 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: [], pagination: { total: 5 } });
+  });
+
+  // Runs once per entry, and each one is reported as its own test.
+  it.each(["page=0", "page=1.5", "page=abc", "limit=0", "limit=101"])(
+    "returns 400 for ?%s",
+    async (query) => {
+      const agent = await loggedInAgent("a@example.com");
+
+      const res = await agent.get(`${DEVICES}?${query}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    },
+  );
+});
+
+describe("GET /devices, search", () => {
+  it("finds names that contain the text, in upper or lower case", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    await createDevice(agent, { name: "Kitchen" });
+    await createDevice(agent, { name: "Old kit" });
+    await createDevice(agent, { name: "Bedroom" });
+
+    const res = await agent.get(DEVICES).query({ search: "KIT" });
+
+    expect(names(res)).toEqual(["Kitchen", "Old kit"]);
+    expect(res.body).toMatchObject({ pagination: { total: 2 } });
+  });
+
+  it("treats special characters as ordinary text", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    await createDevice(agent, { name: "a.b" });
+    await createDevice(agent, { name: "axb" });
+
+    const res = await agent.get(DEVICES).query({ search: "a.b" });
+
+    expect(names(res)).toEqual(["a.b"]);
+  });
+
+  it("never finds another user's devices", async () => {
+    const userA = await loggedInAgent("a@example.com");
+    const userB = await loggedInAgent("b@example.com");
+    await createDevice(userA, { name: "Kitchen" });
+
+    const res = await userB.get(DEVICES).query({ search: "Kitchen" });
+
+    expect(res.body).toMatchObject({ data: [], pagination: { total: 0 } });
+  });
+
+  it("returns 400 when the text is longer than 50 characters", async () => {
+    const agent = await loggedInAgent("a@example.com");
+
+    const res = await agent.get(DEVICES).query({ search: "x".repeat(51) });
+
+    expect(res.status).toBe(400);
   });
 });
 
