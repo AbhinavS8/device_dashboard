@@ -39,6 +39,12 @@ async function loggedInAgent(email: string) {
   return agent;
 }
 
+// Creates a device and returns its own address, such as /api/v1/devices/abc123.
+async function createDevice(agent: ReturnType<typeof request.agent>, body: object) {
+  const res = await agent.post(DEVICES).send(body);
+  return `${DEVICES}/${(res.body as { id: string }).id}`;
+}
+
 describe("login guard", () => {
   it("returns 401 for listing without a cookie", async () => {
     const res = await request(app).get(DEVICES);
@@ -114,4 +120,76 @@ describe("GET /devices", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ data: [] });
   });
+});
+
+describe("GET /devices/:id", () => {
+  it("returns 200 and the device", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+
+    const res = await agent.get(url);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ name: "Kitchen", location: null });
+  });
+
+  it("returns 404 for a malformed ID", async () => {
+    const agent = await loggedInAgent("a@example.com");
+
+    const res = await agent.get(`${DEVICES}/abc`);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ error: { code: "DEVICE_NOT_FOUND" } });
+  });
+});
+
+describe("PATCH /devices/:id", () => {
+  it("changes only the fields that were sent", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen", location: "Ground floor" });
+
+    const res = await agent.patch(url).send({ name: "Pantry" });
+    const saved = await agent.get(url);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ name: "Pantry", location: "Ground floor" });
+    expect(saved.body).toEqual(res.body);
+  });
+
+  it("returns 409 when another of the user's devices has that name", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    await createDevice(agent, { name: "Kitchen" });
+    const url = await createDevice(agent, { name: "Bedroom" });
+
+    const res = await agent.patch(url).send({ name: "Kitchen" });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ error: { code: "DEVICE_NAME_TAKEN" } });
+  });
+
+  it("returns 400 when the name is only spaces", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+
+    const res = await agent.patch(url).send({ name: "   " });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("DELETE /devices/:id", () => {
+  it("returns 204, and the device is gone afterwards", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+
+    const res = await agent.delete(url);
+    const afterwards = await agent.get(url);
+
+    expect(res.status).toBe(204);
+    expect(afterwards.status).toBe(404);
+  });
+});
+
+describe("another user's device", () => {
+  it.todo("returns 404 for viewing, renaming and deleting, and leaves the device unchanged");
 });

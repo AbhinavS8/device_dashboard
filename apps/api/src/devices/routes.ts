@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { createRequireAuth } from "../auth/auth-middleware.js";
 import { Device } from "./device.model.js";
-import { createDeviceSchema } from "./schemas.js";
+import { createDeviceSchema, updateDeviceSchema } from "./schemas.js";
 import mongoose from "mongoose";
 import { AppError } from "../errors.js";
 
@@ -15,10 +15,30 @@ function toResponse(device: InstanceType<typeof Device>) {
   };
 }
 
+// Turns a broken unique index into a 409. Any other error carries on unchanged.
+function throwDeviceError(err: unknown): never {
+  if (err instanceof mongoose.mongo.MongoServerError && err.code === 11000) {
+    throw new AppError(
+      409,
+      "DEVICE_NAME_TAKEN",
+      "this name is used by another device you have created",
+    );
+  }
+  throw err;
+}
+
 export function createDevicesRouter(jwtSecret: string): Router {
   const devicesRouter = Router();
 
   devicesRouter.use(createRequireAuth(jwtSecret));
+
+  // A malformed ID can't match any device, so treat it as not found instead of crashing.
+  devicesRouter.param("id", (_req, _res, next, id) => {
+    if (!mongoose.isValidObjectId(id)) {
+      throw new AppError(404, "DEVICE_NOT_FOUND", "device not found");
+    }
+    next();
+  });
 
   devicesRouter.get("/", async (_req, res) => {
     const devices = await Device.find({ ownerId: res.locals.userId as string }).sort({ name: 1 });
@@ -37,14 +57,7 @@ export function createDevicesRouter(jwtSecret: string): Router {
 
       res.status(201).json(toResponse(device));
     } catch (err) {
-      if (err instanceof mongoose.mongo.MongoServerError && err.code === 11000) {
-        throw new AppError(
-          409,
-          "DEVICE_NAME_TAKEN",
-          "this name is used by another device you have created",
-        );
-      }
-      throw err;
+      throwDeviceError(err);
     }
   });
 
@@ -72,6 +85,26 @@ export function createDevicesRouter(jwtSecret: string): Router {
     }
 
     res.status(204).end();
+  });
+
+  devicesRouter.patch("/:id", async (req, res) => {
+    const input = updateDeviceSchema.parse(req.body);
+
+    try {
+      const device = await Device.findOneAndUpdate(
+        { _id: req.params.id, ownerId: res.locals.userId as string },
+        input,
+        { returnDocument: "after" },
+      );
+
+      if (!device) {
+        throw new AppError(404, "DEVICE_NOT_FOUND", "device not found");
+      }
+
+      res.status(200).json(toResponse(device));
+    } catch (err) {
+      throwDeviceError(err);
+    }
   });
 
   return devicesRouter;
