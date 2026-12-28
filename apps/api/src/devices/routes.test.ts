@@ -196,14 +196,15 @@ describe("another user's device", () => {
     const userB = await loggedInAgent("b@example.com");
 
     const url = await createDevice(userA, { name: "Kitchen" });
-    const res1 = await userB.get(url)
-    const res2 = await userB.patch(url).send({ name: "Hacked" })
-    const res3 = await userB.delete(url)
-    
+    const res1 = await userB.get(url);
+    const res2 = await userB.patch(url).send({ name: "Hacked" });
+    const res3 = await userB.delete(url);
 
     expect(res1.status).toBe(404);
     expect(res2.status).toBe(404);
     expect(res3.status).toBe(404);
 
+    const stillThere = await userA.get(url);
+    expect(stillThere.body).toMatchObject({ name: "Kitchen" });
   });
 });
