@@ -28,7 +28,7 @@ Device Dashboard is a real-time IoT telemetry platform. Users register their sen
 
 ### Out of scope (for now)
 
-Alerts/notifications, organizations/teams, multiple device types, mobile app.
+Alerts/notifications, organizations/teams, multiple device types, user-defined reading fields, mobile app.
 
 ## 3. Components
 
@@ -130,26 +130,26 @@ Design rule: model for the queries the app runs.
 
 ### `devices`
 
-| Field                    | Notes                                                                 |
-| ------------------------ | --------------------------------------------------------------------- |
-| `ownerId`                | indexed; all access checks go through `canAccess(user, device)`       |
-| `name`                   | unique per owner: index `{ ownerId: 1, name: 1 }`                     |
-| `type`                   | `"env-sensor"`; payload schema per type lives in code                 |
-| `location`               | optional, editable metadata (not part of the topic)                   |
-| `lastSeenAt`             | online = seen within the last 60 s (derived, not stored)              |
-| `lastReading`            | denormalized `{ temperature, humidity, battery }` for the device list |
-| `createdAt`, `updatedAt` |                                                                       |
+| Field                    | Notes                                                           |
+| ------------------------ | --------------------------------------------------------------- |
+| `ownerId`                | indexed; all access checks go through `canAccess(user, device)` |
+| `name`                   | unique per owner: index `{ ownerId: 1, name: 1 }`               |
+| `type`                   | `"env-sensor"`; payload schema per type lives in code           |
+| `location`               | optional, editable metadata (not part of the topic)             |
+| `lastSeenAt`             | online = seen within the last 60 s (derived, not stored)        |
+| `lastReading`            | denormalized `{ temperature, humidity }` for the device list    |
+| `createdAt`, `updatedAt` |                                                                 |
 
 MQTT topics are derived from the ID and not stored.
 
 ### `readings` (time-series collection)
 
-| Field                                | Notes                                        |
-| ------------------------------------ | -------------------------------------------- |
-| `ts`                                 | time field; the device-reported timestamp    |
-| `meta.deviceId`                      | meta field; readings are bucketed per device |
-| `temperature`, `humidity`, `battery` | numeric metrics for `env-sensor`             |
-| `receivedAt`                         | server receive time, kept for debugging      |
+| Field                     | Notes                                                                  |
+| ------------------------- | ---------------------------------------------------------------------- |
+| `ts`                      | time field; the device-reported timestamp                              |
+| `meta.deviceId`           | meta field; readings are bucketed per device                           |
+| `temperature`, `humidity` | numeric metrics for `env-sensor`; one may be missing if a sensor fails |
+| `receivedAt`              | server receive time, kept for debugging                                |
 
 `expireAfterSeconds: 604800` (7 days). Deleting a device deletes its readings immediately.
 
@@ -164,10 +164,10 @@ Widgets are embedded (small, bounded, always loaded with the dashboard); reading
 
 ## 6. MQTT topics
 
-| Topic                    | Direction                             | Payload                                                                      |
-| ------------------------ | ------------------------------------- | ---------------------------------------------------------------------------- |
-| `devices/<id>/telemetry` | device → broker                       | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40, "battery": 87 }` |
-| `devices/<id>/status`    | device → broker (retained, Last Will) | `online` / `offline`                                                         |
+| Topic                    | Direction                             | Payload                                                       |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------- |
+| `devices/<id>/telemetry` | device → broker                       | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40 }` |
+| `devices/<id>/status`    | device → broker (retained, Last Will) | `online` / `offline`                                          |
 
 Topics contain only immutable identifiers. Grouping such as location is stored as metadata in the database.
 
@@ -201,7 +201,7 @@ All routes are under `/api/v1`, use JSON, and require authentication except regi
 | ---------------- | --------------- | ------------------------------------------------------ |
 | `device:watch`   | client → server | `{ deviceId }`, acknowledged with `{ ok }` or an error |
 | `device:unwatch` | client → server | `{ deviceId }`                                         |
-| `reading`        | server → client | `{ deviceId, ts, temperature, humidity, battery }`     |
+| `reading`        | server → client | `{ deviceId, ts, temperature, humidity }`              |
 | `device:status`  | server → client | `{ deviceId, online }`                                 |
 
 ## 8. Testing strategy
