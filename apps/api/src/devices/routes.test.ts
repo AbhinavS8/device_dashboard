@@ -79,6 +79,7 @@ describe("POST /devices", () => {
       name: "Kitchen",
       location: "Ground floor",
       lastSeenAt: null,
+      online: false,
     });
     expect(list.body).toMatchObject({ data: [created.body] });
   });
@@ -304,5 +305,58 @@ describe("another user's device", () => {
 
     const stillThere = await userA.get(url);
     expect(stillThere.body).toMatchObject({ name: "Kitchen" });
+  });
+});
+
+describe("online and offline", () => {
+  // Creates one online device, one that stopped sending, and one that never sent anything.
+  async function agentWithDevices() {
+    const agent = await loggedInAgent("a@example.com");
+    for (const name of ["Kitchen", "Bedroom", "Garage"]) {
+      await agent.post(DEVICES).send({ name });
+    }
+    const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000);
+    await Device.updateOne({ name: "Kitchen" }, { lastSeenAt: secondsAgo(30) });
+    await Device.updateOne({ name: "Bedroom" }, { lastSeenAt: secondsAgo(90) });
+    return agent;
+  }
+
+  it("shows whether each device is online", async () => {
+    const agent = await agentWithDevices();
+
+    const res = await agent.get(DEVICES);
+
+    expect(res.body).toMatchObject({
+      data: [
+        { name: "Bedroom", online: false },
+        { name: "Garage", online: false },
+        { name: "Kitchen", online: true },
+      ],
+    });
+  });
+
+  it("lists only online devices", async () => {
+    const agent = await agentWithDevices();
+
+    const res = await agent.get(`${DEVICES}?status=online`);
+
+    expect(names(res)).toEqual(["Kitchen"]);
+    expect(res.body).toMatchObject({ pagination: { total: 1 } });
+  });
+
+  it("lists offline devices, including ones that never sent anything", async () => {
+    const agent = await agentWithDevices();
+
+    const res = await agent.get(`${DEVICES}?status=offline`);
+
+    expect(names(res)).toEqual(["Bedroom", "Garage"]);
+  });
+
+  it("returns 400 for an unknown status", async () => {
+    const agent = await loggedInAgent("a@example.com");
+
+    const res = await agent.get(`${DEVICES}?status=broken`);
+
+    expect(res.status).toBe(400);
   });
 });
