@@ -21,7 +21,7 @@ try {
   await User.init();
   await Device.init();
   await Reading.init();
-  startIngest(config.MQTT_URL, logger)
+  startIngest(config.MQTT_URL, logger);
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");
   process.exit(1);

@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { loadConfig } from "./config.js"; // note the .js, required by NodeNext
 
-// Variables with no default. Add new required ones here.
+// Variables with no default
 const required = {
   MONGO_URI: "mongodb://127.0.0.1:27017/test",
   JWT_SECRET: "test-secret-that-is-at-least-32-characters",
+  MQTT_URL: "mqtt://127.0.0.1:1883",
 };
 
 describe("loadConfig", () => {
