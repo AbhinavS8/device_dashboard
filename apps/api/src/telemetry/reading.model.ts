@@ -5,7 +5,7 @@ const readingSchema = new mongoose.Schema(
     ts: { type: Date, required: true },
     temperature: { type: Number },
     humidity: { type: Number },
-    meta: { deviceId: mongoose.Schema.Types.ObjectId, required: true },
+    meta: { deviceId: { type: mongoose.Schema.Types.ObjectId, required: true } },
     receivedAt: { type: Date, required: true },
   },
   {
