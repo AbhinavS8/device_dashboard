@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoDBContainer, type StartedMongoDBContainer } from "@testcontainers/mongodb";
 import mongoose from "mongoose";
 import pino from "pino";
@@ -24,6 +24,10 @@ afterAll(async () => {
   await mongo.stop();
 });
 
+afterEach(() => {
+  vi.restoreAllMocks(); // put the real functions back
+});
+
 // Every test starts with one device that has never sent anything, and no readings.
 beforeEach(async () => {
   await Reading.deleteMany({});
@@ -35,6 +39,13 @@ beforeEach(async () => {
 // Pretends to be the broker delivering one message.
 function send(topic: string, text: string) {
   return handleMessage(topic, Buffer.from(text), logger);
+}
+
+// A refused message leaves no reading behind, and doesn't make the device look online.
+async function expectNothingSaved() {
+  expect(await Reading.countDocuments()).toBe(0);
+  const device = await Device.findById(deviceId);
+  expect(device?.lastSeenAt).toBeUndefined();
 }
 
 describe("handleMessage", () => {
@@ -53,8 +64,53 @@ describe("handleMessage", () => {
     expect(device?.lastSeenAt).toBeInstanceOf(Date);
   });
 
-  it.todo("drops a message that isn't JSON");
-  it.todo("drops a reading that breaks the schema, and doesn't mark the device as seen");
-  it.todo("drops a reading from a device that doesn't exist");
-  it.todo("doesn't throw when the database fails");
+  it("drops a message that isn't JSON", async () => {
+    await send(`devices/${deviceId}/telemetry`, "not json");
+
+    await expectNothingSaved();
+  });
+
+  it("drops a reading that breaks the schema", async () => {
+    await send(`devices/${deviceId}/telemetry`, JSON.stringify({ ts, temperature: 9000 }));
+
+    await expectNothingSaved();
+  });
+
+  it("drops a message whose topic has no valid device ID", async () => {
+    await send("devices/kitchen/telemetry", JSON.stringify({ ts, temperature: 22.5 }));
+
+    await expectNothingSaved();
+  });
+
+  it("drops a reading from a device that doesn't exist", async () => {
+    const unknownId = new mongoose.Types.ObjectId().toString();
+
+    await send(`devices/${unknownId}/telemetry`, JSON.stringify({ ts, temperature: 22.5 }));
+
+    await expectNothingSaved();
+  });
+
+  it("uses the server's time for lastSeenAt, not the device's", async () => {
+    const before = Date.now();
+    const wrongClock = "2020-01-01T00:00:00Z";
+
+    await send(
+      `devices/${deviceId}/telemetry`,
+      JSON.stringify({ ts: wrongClock, temperature: 22.5 }),
+    );
+
+    const device = await Device.findById(deviceId);
+    expect(device?.lastSeenAt?.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("logs an error instead of throwing when the database fails", async () => {
+    const create = vi.spyOn(Reading, "create").mockRejectedValueOnce(new Error("db down"));
+    const logError = vi.spyOn(logger, "error");
+
+    // If handleMessage let the error out, this line would throw and fail the test.
+    await send(`devices/${deviceId}/telemetry`, JSON.stringify({ ts, temperature: 22.5 }));
+
+    expect(create).toHaveBeenCalledOnce();
+    expect(logError).toHaveBeenCalledOnce();
+  });
 });
