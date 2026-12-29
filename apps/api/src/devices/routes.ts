@@ -4,14 +4,19 @@ import { Device } from "./device.model.js";
 import { createDeviceSchema, listDevicesSchema, updateDeviceSchema } from "./schemas.js";
 import mongoose from "mongoose";
 import { AppError } from "../errors.js";
+import { Reading } from "../telemetry/reading.model.js";
 
-// The one place that decides what a device looks like to the outside.
+const ONLINE_WINDOW_MS = 60 * 1000;
+const onlineCutoff = () => new Date(Date.now() - ONLINE_WINDOW_MS);
+
+// decides what a device looks like to the outside
 function toResponse(device: InstanceType<typeof Device>) {
   return {
     id: device.id,
     name: device.name,
     location: device.location ?? null,
     lastSeenAt: device.lastSeenAt ?? null,
+    online: device.lastSeenAt != null && device.lastSeenAt >= onlineCutoff(),
   };
 }
 
@@ -51,6 +56,14 @@ export function createDevicesRouter(jwtSecret: string): Router {
 
     if (params.search) {
       filter.name = { $regex: escapeRegex(params.search), $options: "i" };
+    }
+
+    if (params.status === "online") {
+      filter.lastSeenAt = { $gte: onlineCutoff() }
+    }
+
+    if (params.status === "offline") {
+      filter.lastSeenAt = { $not: { $gte: onlineCutoff() } }
     }
 
     //skip page-1 * limit values
