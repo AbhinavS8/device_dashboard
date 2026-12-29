@@ -4,6 +4,7 @@ import { loadConfig } from "./config.js";
 import { Device } from "./devices/device.model.js";
 import { createLogger } from "./logger.js";
 import mongoose from "mongoose";
+import { Reading } from "./telemetry/reading.model.js";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -18,6 +19,7 @@ try {
   await mongoose.connect(config.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
   await User.init();
   await Device.init();
+  await Reading.init();
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");
   process.exit(1);
