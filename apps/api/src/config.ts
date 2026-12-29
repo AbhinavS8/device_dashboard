@@ -9,6 +9,9 @@ const schema = z.object({
     .string()
     .regex(/^mongodb(\+srv)?:\/\//, "must start with mongodb:// or mongodb+srv://"),
   JWT_SECRET: z.string().min(32),
+  MQTT_URL: z
+    .string()
+    .regex(/^mqtt(\+srv)?:\/\//, "must start with mqtt://"),
 });
 
 export type Config = z.infer<typeof schema>;

@@ -1,0 +1,25 @@
+import mqtt from "mqtt";
+import type { Logger } from "pino";
+import { handleMessage } from "./handle-message.js";
+
+const TOPIC = "$share/ingest/devices/+/telemetry";
+
+export function startIngest(mqttUrl: string, logger: Logger) {
+  const client = mqtt.connect(mqttUrl);
+
+  client.on("connect", () => {
+    logger.info("connected to mqtt broker");
+    client.subscribe(TOPIC, (err) => {
+      if (err) logger.error({ err }, "could not subscribe");
+    });
+  });
+
+  client.on("message", (topic, payload) => {
+    void handleMessage(topic, payload, logger);
+  });
+
+  // Without this listener, a connection error would crash the server.
+  client.on("error", (err) => logger.error({ err }, "mqtt error"));
+
+  return client;
+}
