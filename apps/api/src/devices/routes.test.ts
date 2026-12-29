@@ -5,6 +5,7 @@ import pino from "pino";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { User } from "../auth/user.model.js";
+import { Reading } from "../telemetry/reading.model.js";
 import { Device } from "./device.model.js";
 
 const DEVICES = "/api/v1/devices";
@@ -18,6 +19,7 @@ beforeAll(async () => {
   await mongoose.connect(mongo.getConnectionString(), { directConnection: true });
   await User.init();
   await Device.init();
+  await Reading.init();
 }, 120_000);
 
 afterAll(async () => {
@@ -28,6 +30,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await User.deleteMany({});
   await Device.deleteMany({});
+  await Reading.deleteMany({});
 });
 
 // Registers and logs in a user. The agent keeps their cookie, like a browser does.
@@ -43,6 +46,14 @@ async function loggedInAgent(email: string) {
 async function createDevice(agent: ReturnType<typeof request.agent>, body: object) {
   const res = await agent.post(DEVICES).send(body);
   return `${DEVICES}/${(res.body as { id: string }).id}`;
+}
+
+// Saves one reading for the device at this address.
+async function addReading(url: string) {
+  const deviceId = url.split("/").at(-1);
+  const now = new Date();
+  await Reading.create({ ts: now, temperature: 22.5, meta: { deviceId }, receivedAt: now });
+  return deviceId;
 }
 
 // The names in a list response, in the order they came back.
@@ -286,6 +297,30 @@ describe("DELETE /devices/:id", () => {
 
     expect(res.status).toBe(204);
     expect(afterwards.status).toBe(404);
+  });
+
+  it("deletes that device's readings, and keeps the readings of other devices", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const kitchen = await createDevice(agent, { name: "Kitchen" });
+    const bedroom = await createDevice(agent, { name: "Bedroom" });
+    await addReading(kitchen);
+    const bedroomId = await addReading(bedroom);
+
+    await agent.delete(kitchen);
+
+    const left = await Reading.find();
+    expect(left.map((reading) => reading.meta?.deviceId.toString())).toEqual([bedroomId]);
+  });
+
+  it("keeps the readings when another user tries to delete the device", async () => {
+    const userA = await loggedInAgent("a@example.com");
+    const userB = await loggedInAgent("b@example.com");
+    const url = await createDevice(userA, { name: "Kitchen" });
+    await addReading(url);
+
+    await userB.delete(url);
+
+    expect(await Reading.countDocuments()).toBe(1);
   });
 });
 

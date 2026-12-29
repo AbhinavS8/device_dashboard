@@ -59,11 +59,11 @@ export function createDevicesRouter(jwtSecret: string): Router {
     }
 
     if (params.status === "online") {
-      filter.lastSeenAt = { $gte: onlineCutoff() }
+      filter.lastSeenAt = { $gte: onlineCutoff() };
     }
 
     if (params.status === "offline") {
-      filter.lastSeenAt = { $not: { $gte: onlineCutoff() } }
+      filter.lastSeenAt = { $not: { $gte: onlineCutoff() } };
     }
 
     //skip page-1 * limit values
@@ -118,6 +118,8 @@ export function createDevicesRouter(jwtSecret: string): Router {
     if (!device) {
       throw new AppError(404, "DEVICE_NOT_FOUND", "device not found");
     }
+
+    await Reading.deleteMany({ "meta.deviceId": device._id });
 
     res.status(204).end();
   });
