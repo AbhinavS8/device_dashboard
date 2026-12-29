@@ -6,6 +6,7 @@ const required = {
   MONGO_URI: "mongodb://127.0.0.1:27017/test",
   JWT_SECRET: "test-secret-that-is-at-least-32-characters",
   MQTT_URL: "mqtt://127.0.0.1:1883",
+  MQTT_PASSWORD: "test-password",
 };
 
 describe("loadConfig", () => {

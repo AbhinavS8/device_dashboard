@@ -13,5 +13,9 @@ services:
       - "127.0.0.1:1883:1883"
     volumes:
       - "./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf"
+      - mosquitto-data:/mosquitto/data
+    environment:
+      MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_PASSWORD}
 volumes:
   mongo-data:
+  mosquitto-data:
