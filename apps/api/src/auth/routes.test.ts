@@ -16,6 +16,7 @@ const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCo
 // These tests never create a device, so the logins do nothing.
 const deviceLogins = {
   createDeviceLogin: () => Promise.resolve(),
+  replaceDevicePassword: () => Promise.resolve(),
   deleteDeviceLogin: () => Promise.resolve(),
 };
 const app = createApp(pino({ level: "silent" }), () => true, auth, deviceLogins);

@@ -100,6 +100,21 @@ describe("device logins", () => {
     await expect(logIn(deviceId, "password")).rejects.toThrow("Not authorized");
   });
 
+  it("replaces a password, so the old one stops working", async () => {
+    await brokerAdmin.createDeviceLogin(deviceId, "old-password");
+
+    await brokerAdmin.replaceDevicePassword(deviceId, "new-password");
+
+    await expect(logIn(deviceId, "new-password")).resolves.toBeUndefined();
+    await expect(logIn(deviceId, "old-password")).rejects.toThrow("Not authorized");
+  });
+
+  it("creates the login when replacing the password of a device that has none", async () => {
+    await brokerAdmin.replaceDevicePassword(deviceId, "new-password");
+
+    await expect(logIn(deviceId, "new-password")).resolves.toBeUndefined();
+  });
+
   it("fails when the broker reports an error", async () => {
     await brokerAdmin.createDeviceLogin(deviceId, "password");
 

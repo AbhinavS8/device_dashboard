@@ -16,6 +16,7 @@ const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCo
 const deviceLogins = {
   createDeviceLogin: vi.fn<DeviceLogins["createDeviceLogin"]>(),
   deleteDeviceLogin: vi.fn<DeviceLogins["deleteDeviceLogin"]>(),
+  replaceDevicePassword: vi.fn<DeviceLogins["replaceDevicePassword"]>(),
 };
 const app = createApp(pino({ level: "silent" }), () => true, auth, deviceLogins);
 let mongo: StartedMongoDBContainer;
@@ -35,6 +36,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   deviceLogins.createDeviceLogin.mockReset().mockResolvedValue();
+  deviceLogins.replaceDevicePassword.mockReset().mockResolvedValue();
   deviceLogins.deleteDeviceLogin.mockReset().mockResolvedValue();
   await User.deleteMany({});
   await Device.deleteMany({});
@@ -465,5 +467,46 @@ describe("online and offline", () => {
     const res = await agent.get(`${DEVICES}?status=broken`);
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /devices/:id/credentials/rotate", () => {
+  it("returns 200 with a new password, and gives the same one to the broker", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const created = await agent.post(DEVICES).send({ name: "Kitchen" });
+    const old = created.body as { id: string; credentials: { password: string } };
+
+    const res = await agent.post(`${DEVICES}/${old.id}/credentials/rotate`);
+
+    expect(res.status).toBe(200);
+    const { credentials } = res.body as { credentials: { username: string; password: string } };
+    expect(credentials.username).toBe(old.id);
+    expect(credentials.password).not.toBe(old.credentials.password);
+    expect(deviceLogins.replaceDevicePassword).toHaveBeenCalledExactlyOnceWith(
+      old.id,
+      credentials.password,
+    );
+  });
+
+  it("returns 404 for another user's device, and leaves its password alone", async () => {
+    const userA = await loggedInAgent("a@example.com");
+    const userB = await loggedInAgent("b@example.com");
+    const url = await createDevice(userA, { name: "Kitchen" });
+
+    const res = await userB.post(`${url}/credentials/rotate`);
+
+    expect(res.status).toBe(404);
+    expect(deviceLogins.replaceDevicePassword).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 when the broker fails, and keeps the device", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+    deviceLogins.replaceDevicePassword.mockRejectedValueOnce(new Error("broker is not connected"));
+
+    const res = await agent.post(`${url}/credentials/rotate`);
+
+    expect(res.status).toBe(503);
+    expect((await agent.get(url)).status).toBe(200);
   });
 });
