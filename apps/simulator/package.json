@@ -1,0 +1,18 @@
+{
+  "name": "@dd/simulator",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pretends to be a few real devices, using the API and the broker from the outside",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=.env src/index.ts",
+    "build": "tsc -b",
+    "start": "node --env-file-if-exists=.env dist/index.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.18.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}
