@@ -97,11 +97,14 @@ export function createDevicesRouter(jwtSecret: string, deviceLogins: DeviceLogin
       try {
         await deviceLogins.createDeviceLogin(device.id, password);
       } catch (err) {
-        const device = await Device.findOneAndDelete({ ownerId: res.locals.userId as string });
-        throw new AppError(503, "BROKER_UNAVAILABLE", "broker not available");
+        req.log.error({ err, deviceId: device.id }, "could not create device login");
+        await Device.deleteOne({ _id: device._id });
+        throw new AppError(503, "BROKER_UNAVAILABLE", "could not create the device, try again");
       }
 
-      res.status(201).json(toResponse(device));
+      res
+        .status(201)
+        .json({ ...toResponse(device), credentials: { username: device.id, password } });
     } catch (err) {
       throwDeviceError(err);
     }
