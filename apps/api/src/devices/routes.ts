@@ -5,6 +5,8 @@ import { createDeviceSchema, listDevicesSchema, updateDeviceSchema } from "./sch
 import mongoose from "mongoose";
 import { AppError } from "../errors.js";
 import { Reading } from "../telemetry/reading.model.js";
+import { type DeviceLogins } from "../broker/broker-admin.js";
+import { randomBytes } from "node:crypto";
 
 const ONLINE_WINDOW_MS = 60 * 1000;
 const onlineCutoff = () => new Date(Date.now() - ONLINE_WINDOW_MS);
@@ -34,7 +36,7 @@ function throwDeviceError(err: unknown): never {
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export function createDevicesRouter(jwtSecret: string): Router {
+export function createDevicesRouter(jwtSecret: string, deviceLogins: DeviceLogins): Router {
   const devicesRouter = Router();
 
   devicesRouter.use(createRequireAuth(jwtSecret));
@@ -90,6 +92,15 @@ export function createDevicesRouter(jwtSecret: string): Router {
         location: input.location,
       });
 
+      const password = randomBytes(24).toString("base64url");
+      
+      try {
+        await deviceLogins.createDeviceLogin(device.id, password);
+      } catch (err) {
+        const device = await Device.findOneAndDelete({ownerId: res.locals.userId as string})
+        throw new AppError(503, "BROKER_UNAVAILABLE", "broker not available");
+      }
+
       res.status(201).json(toResponse(device));
     } catch (err) {
       throwDeviceError(err);
@@ -117,6 +128,12 @@ export function createDevicesRouter(jwtSecret: string): Router {
 
     if (!device) {
       throw new AppError(404, "DEVICE_NOT_FOUND", "device not found");
+    }
+
+    try {
+      await deviceLogins.deleteDeviceLogin(device.id)
+    } catch(err) {
+      req.log.error({ err, deviceId: device.id }, "could not delete device login");
     }
 
     await Reading.deleteMany({ "meta.deviceId": device._id });

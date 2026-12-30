@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoDBContainer, type StartedMongoDBContainer } from "@testcontainers/mongodb";
 import mongoose from "mongoose";
 import pino from "pino";
 import request from "supertest";
 import { createApp } from "../app.js";
+import type { DeviceLogins } from "../broker/broker-admin.js";
 import { User } from "../auth/user.model.js";
 import { Reading } from "../telemetry/reading.model.js";
 import { Device } from "./device.model.js";
@@ -11,7 +12,12 @@ import { Device } from "./device.model.js";
 const DEVICES = "/api/v1/devices";
 
 const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCookie: false };
-const app = createApp(pino({ level: "silent" }), () => true, auth);
+// Stands in for the broker, so these tests can see what was asked of it and make it fail.
+const deviceLogins = {
+  createDeviceLogin: vi.fn<DeviceLogins["createDeviceLogin"]>(),
+  deleteDeviceLogin: vi.fn<DeviceLogins["deleteDeviceLogin"]>(),
+};
+const app = createApp(pino({ level: "silent" }), () => true, auth, deviceLogins);
 let mongo: StartedMongoDBContainer;
 
 beforeAll(async () => {
@@ -28,6 +34,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  deviceLogins.createDeviceLogin.mockReset().mockResolvedValue();
+  deviceLogins.deleteDeviceLogin.mockReset().mockResolvedValue();
   await User.deleteMany({});
   await Device.deleteMany({});
   await Reading.deleteMany({});
@@ -91,8 +99,51 @@ describe("POST /devices", () => {
       location: "Ground floor",
       lastSeenAt: null,
       online: false,
+      credentials: {
+        username: expect.any(String) as string,
+        password: expect.any(String) as string,
+      },
     });
-    expect(list.body).toMatchObject({ data: [created.body] });
+    expect(names(list)).toEqual(["Kitchen"]);
+  });
+
+  it("creates a broker login with the same ID and password that the user gets", async () => {
+    const agent = await loggedInAgent("a@example.com");
+
+    const res = await agent.post(DEVICES).send({ name: "Kitchen" });
+
+    const { id, credentials } = res.body as {
+      id: string;
+      credentials: { username: string; password: string };
+    };
+    expect(credentials.username).toBe(id);
+    expect(credentials.password.length).toBeGreaterThanOrEqual(32);
+    expect(deviceLogins.createDeviceLogin).toHaveBeenCalledExactlyOnceWith(
+      id,
+      credentials.password,
+    );
+  });
+
+  it("never shows the password again", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+
+    const list = await agent.get(DEVICES);
+    const one = await agent.get(url);
+
+    expect(JSON.stringify([list.body, one.body])).not.toContain("credentials");
+  });
+
+  it("returns 503 when the login can't be created, and removes only the new device", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    await agent.post(DEVICES).send({ name: "Bedroom" });
+    deviceLogins.createDeviceLogin.mockRejectedValueOnce(new Error("broker is not connected"));
+
+    const res = await agent.post(DEVICES).send({ name: "Kitchen" });
+    const list = await agent.get(DEVICES);
+
+    expect(res.status).toBe(503);
+    expect(names(list)).toEqual(["Bedroom"]);
   });
 
   it("returns 409 when the user already has a device with that name", async () => {
@@ -299,6 +350,26 @@ describe("DELETE /devices/:id", () => {
     expect(afterwards.status).toBe(404);
   });
 
+  it("deletes the device's broker login", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+
+    await agent.delete(url);
+
+    expect(deviceLogins.deleteDeviceLogin).toHaveBeenCalledExactlyOnceWith(url.split("/").at(-1));
+  });
+
+  it("still returns 204 when the login can't be deleted", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+    deviceLogins.deleteDeviceLogin.mockRejectedValueOnce(new Error("broker is not connected"));
+
+    const res = await agent.delete(url);
+
+    expect(res.status).toBe(204);
+    expect(await Device.countDocuments()).toBe(0);
+  });
+
   it("deletes that device's readings, and keeps the readings of other devices", async () => {
     const agent = await loggedInAgent("a@example.com");
     const kitchen = await createDevice(agent, { name: "Kitchen" });
@@ -321,6 +392,7 @@ describe("DELETE /devices/:id", () => {
     await userB.delete(url);
 
     expect(await Reading.countDocuments()).toBe(1);
+    expect(deviceLogins.deleteDeviceLogin).not.toHaveBeenCalled();
   });
 });
 

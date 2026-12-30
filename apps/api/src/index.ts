@@ -17,7 +17,7 @@ const authOptions = {
   jwtSecret: config.JWT_SECRET,
   secureCookie: config.NODE_ENV === "production",
 };
-const app = createApp(logger, isReady, authOptions);
+
 try {
   await mongoose.connect(config.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
   await User.init();
@@ -27,15 +27,18 @@ try {
   const brokerAdmin = await createBrokerAdmin(config.MQTT_URL, config.MQTT_PASSWORD, logger);
   await brokerAdmin.setUpRoles();
 
+  const app = createApp(logger, isReady, authOptions, brokerAdmin);
+
+  app.listen(config.PORT, (error) => {
+    if (error) {
+      throw error;
+    }
+    logger.info(`API listening on port ${config.PORT}`);
+  });
+
   startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger);
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");
   process.exit(1);
 }
 
-app.listen(config.PORT, (error) => {
-  if (error) {
-    throw error;
-  }
-  logger.info(`API listening on port ${config.PORT}`);
-});

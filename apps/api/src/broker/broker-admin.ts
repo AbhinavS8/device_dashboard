@@ -96,3 +96,8 @@ export async function createBrokerAdmin(mqttUrl: string, password: string, logge
     },
   };
 }
+
+export type DeviceLogins = Pick<
+  Awaited<ReturnType<typeof createBrokerAdmin>>,
+  "createDeviceLogin" | "deleteDeviceLogin"
+>;
