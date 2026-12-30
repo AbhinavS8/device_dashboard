@@ -271,6 +271,16 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  apps/simulator:
+    dependencies:
+      mqtt:
+        specifier: ^5.18.1
+        version: 5.18.1
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+
   apps/web:
     dependencies:
       '@dd/shared':
