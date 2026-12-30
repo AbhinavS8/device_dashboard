@@ -5,8 +5,14 @@ import type { Logger } from "pino";
 import { createAuthRouter, type AuthOptions } from "./auth/routes.js";
 import cookieParser from "cookie-parser";
 import { createDevicesRouter } from "./devices/routes.js";
+import type { DeviceLogins } from "./broker/broker-admin.js";
 
-export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOptions) {
+export function createApp(
+  logger: Logger,
+  isReady: () => boolean,
+  auth: AuthOptions,
+  deviceLogins: DeviceLogins,
+) {
   const app: Express = express();
 
   // First, so every request has req.log, even one whose body fails to parse.
@@ -28,7 +34,7 @@ export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOpti
   });
 
   app.use("/api/v1/auth", createAuthRouter(auth));
-  app.use("/api/v1/devices", createDevicesRouter(auth.jwtSecret));
+  app.use("/api/v1/devices", createDevicesRouter(auth.jwtSecret, deviceLogins));
 
   app.use((req) => {
     throw new AppError(404, "NOT_FOUND", `Route ${req.method} ${req.path} not found`);

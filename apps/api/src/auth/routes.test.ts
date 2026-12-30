@@ -13,7 +13,13 @@ const ME = "/api/v1/auth/me";
 const validUser = { email: "abhi@example.com", password: "password", displayName: "Abhi" };
 
 const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCookie: false };
-const app = createApp(pino({ level: "silent" }), () => true, auth);
+// These tests never create a device, so the logins do nothing.
+const deviceLogins = {
+  createDeviceLogin: () => Promise.resolve(),
+  replaceDevicePassword: () => Promise.resolve(),
+  deleteDeviceLogin: () => Promise.resolve(),
+};
+const app = createApp(pino({ level: "silent" }), () => true, auth, deviceLogins);
 let mongo: StartedMongoDBContainer;
 
 beforeAll(async () => {

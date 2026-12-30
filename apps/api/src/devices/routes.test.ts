@@ -1,16 +1,24 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoDBContainer, type StartedMongoDBContainer } from "@testcontainers/mongodb";
 import mongoose from "mongoose";
 import pino from "pino";
 import request from "supertest";
 import { createApp } from "../app.js";
+import type { DeviceLogins } from "../broker/broker-admin.js";
 import { User } from "../auth/user.model.js";
+import { Reading } from "../telemetry/reading.model.js";
 import { Device } from "./device.model.js";
 
 const DEVICES = "/api/v1/devices";
 
 const auth = { jwtSecret: "test-secret-that-is-at-least-32-characters", secureCookie: false };
-const app = createApp(pino({ level: "silent" }), () => true, auth);
+// Stands in for the broker, so these tests can see what was asked of it and make it fail.
+const deviceLogins = {
+  createDeviceLogin: vi.fn<DeviceLogins["createDeviceLogin"]>(),
+  deleteDeviceLogin: vi.fn<DeviceLogins["deleteDeviceLogin"]>(),
+  replaceDevicePassword: vi.fn<DeviceLogins["replaceDevicePassword"]>(),
+};
+const app = createApp(pino({ level: "silent" }), () => true, auth, deviceLogins);
 let mongo: StartedMongoDBContainer;
 
 beforeAll(async () => {
@@ -18,6 +26,7 @@ beforeAll(async () => {
   await mongoose.connect(mongo.getConnectionString(), { directConnection: true });
   await User.init();
   await Device.init();
+  await Reading.init();
 }, 120_000);
 
 afterAll(async () => {
@@ -26,8 +35,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  deviceLogins.createDeviceLogin.mockReset().mockResolvedValue();
+  deviceLogins.replaceDevicePassword.mockReset().mockResolvedValue();
+  deviceLogins.deleteDeviceLogin.mockReset().mockResolvedValue();
   await User.deleteMany({});
   await Device.deleteMany({});
+  await Reading.deleteMany({});
 });
 
 // Registers and logs in a user. The agent keeps their cookie, like a browser does.
@@ -43,6 +56,14 @@ async function loggedInAgent(email: string) {
 async function createDevice(agent: ReturnType<typeof request.agent>, body: object) {
   const res = await agent.post(DEVICES).send(body);
   return `${DEVICES}/${(res.body as { id: string }).id}`;
+}
+
+// Saves one reading for the device at this address.
+async function addReading(url: string) {
+  const deviceId = url.split("/").at(-1);
+  const now = new Date();
+  await Reading.create({ ts: now, temperature: 22.5, meta: { deviceId }, receivedAt: now });
+  return deviceId;
 }
 
 // The names in a list response, in the order they came back.
@@ -79,8 +100,52 @@ describe("POST /devices", () => {
       name: "Kitchen",
       location: "Ground floor",
       lastSeenAt: null,
+      online: false,
+      credentials: {
+        username: expect.any(String) as string,
+        password: expect.any(String) as string,
+      },
     });
-    expect(list.body).toMatchObject({ data: [created.body] });
+    expect(names(list)).toEqual(["Kitchen"]);
+  });
+
+  it("creates a broker login with the same ID and password that the user gets", async () => {
+    const agent = await loggedInAgent("a@example.com");
+
+    const res = await agent.post(DEVICES).send({ name: "Kitchen" });
+
+    const { id, credentials } = res.body as {
+      id: string;
+      credentials: { username: string; password: string };
+    };
+    expect(credentials.username).toBe(id);
+    expect(credentials.password.length).toBeGreaterThanOrEqual(32);
+    expect(deviceLogins.createDeviceLogin).toHaveBeenCalledExactlyOnceWith(
+      id,
+      credentials.password,
+    );
+  });
+
+  it("never shows the password again", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+
+    const list = await agent.get(DEVICES);
+    const one = await agent.get(url);
+
+    expect(JSON.stringify([list.body, one.body])).not.toContain("credentials");
+  });
+
+  it("returns 503 when the login can't be created, and removes only the new device", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    await agent.post(DEVICES).send({ name: "Bedroom" });
+    deviceLogins.createDeviceLogin.mockRejectedValueOnce(new Error("broker is not connected"));
+
+    const res = await agent.post(DEVICES).send({ name: "Kitchen" });
+    const list = await agent.get(DEVICES);
+
+    expect(res.status).toBe(503);
+    expect(names(list)).toEqual(["Bedroom"]);
   });
 
   it("returns 409 when the user already has a device with that name", async () => {
@@ -286,6 +351,51 @@ describe("DELETE /devices/:id", () => {
     expect(res.status).toBe(204);
     expect(afterwards.status).toBe(404);
   });
+
+  it("deletes the device's broker login", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+
+    await agent.delete(url);
+
+    expect(deviceLogins.deleteDeviceLogin).toHaveBeenCalledExactlyOnceWith(url.split("/").at(-1));
+  });
+
+  it("still returns 204 when the login can't be deleted", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+    deviceLogins.deleteDeviceLogin.mockRejectedValueOnce(new Error("broker is not connected"));
+
+    const res = await agent.delete(url);
+
+    expect(res.status).toBe(204);
+    expect(await Device.countDocuments()).toBe(0);
+  });
+
+  it("deletes that device's readings, and keeps the readings of other devices", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const kitchen = await createDevice(agent, { name: "Kitchen" });
+    const bedroom = await createDevice(agent, { name: "Bedroom" });
+    await addReading(kitchen);
+    const bedroomId = await addReading(bedroom);
+
+    await agent.delete(kitchen);
+
+    const left = await Reading.find();
+    expect(left.map((reading) => reading.meta?.deviceId.toString())).toEqual([bedroomId]);
+  });
+
+  it("keeps the readings when another user tries to delete the device", async () => {
+    const userA = await loggedInAgent("a@example.com");
+    const userB = await loggedInAgent("b@example.com");
+    const url = await createDevice(userA, { name: "Kitchen" });
+    await addReading(url);
+
+    await userB.delete(url);
+
+    expect(await Reading.countDocuments()).toBe(1);
+    expect(deviceLogins.deleteDeviceLogin).not.toHaveBeenCalled();
+  });
 });
 
 describe("another user's device", () => {
@@ -304,5 +414,99 @@ describe("another user's device", () => {
 
     const stillThere = await userA.get(url);
     expect(stillThere.body).toMatchObject({ name: "Kitchen" });
+  });
+});
+
+describe("online and offline", () => {
+  // Creates one online device, one that stopped sending, and one that never sent anything.
+  async function agentWithDevices() {
+    const agent = await loggedInAgent("a@example.com");
+    for (const name of ["Kitchen", "Bedroom", "Garage"]) {
+      await agent.post(DEVICES).send({ name });
+    }
+    const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000);
+    await Device.updateOne({ name: "Kitchen" }, { lastSeenAt: secondsAgo(30) });
+    await Device.updateOne({ name: "Bedroom" }, { lastSeenAt: secondsAgo(90) });
+    return agent;
+  }
+
+  it("shows whether each device is online", async () => {
+    const agent = await agentWithDevices();
+
+    const res = await agent.get(DEVICES);
+
+    expect(res.body).toMatchObject({
+      data: [
+        { name: "Bedroom", online: false },
+        { name: "Garage", online: false },
+        { name: "Kitchen", online: true },
+      ],
+    });
+  });
+
+  it("lists only online devices", async () => {
+    const agent = await agentWithDevices();
+
+    const res = await agent.get(`${DEVICES}?status=online`);
+
+    expect(names(res)).toEqual(["Kitchen"]);
+    expect(res.body).toMatchObject({ pagination: { total: 1 } });
+  });
+
+  it("lists offline devices, including ones that never sent anything", async () => {
+    const agent = await agentWithDevices();
+
+    const res = await agent.get(`${DEVICES}?status=offline`);
+
+    expect(names(res)).toEqual(["Bedroom", "Garage"]);
+  });
+
+  it("returns 400 for an unknown status", async () => {
+    const agent = await loggedInAgent("a@example.com");
+
+    const res = await agent.get(`${DEVICES}?status=broken`);
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /devices/:id/credentials/rotate", () => {
+  it("returns 200 with a new password, and gives the same one to the broker", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const created = await agent.post(DEVICES).send({ name: "Kitchen" });
+    const old = created.body as { id: string; credentials: { password: string } };
+
+    const res = await agent.post(`${DEVICES}/${old.id}/credentials/rotate`);
+
+    expect(res.status).toBe(200);
+    const { credentials } = res.body as { credentials: { username: string; password: string } };
+    expect(credentials.username).toBe(old.id);
+    expect(credentials.password).not.toBe(old.credentials.password);
+    expect(deviceLogins.replaceDevicePassword).toHaveBeenCalledExactlyOnceWith(
+      old.id,
+      credentials.password,
+    );
+  });
+
+  it("returns 404 for another user's device, and leaves its password alone", async () => {
+    const userA = await loggedInAgent("a@example.com");
+    const userB = await loggedInAgent("b@example.com");
+    const url = await createDevice(userA, { name: "Kitchen" });
+
+    const res = await userB.post(`${url}/credentials/rotate`);
+
+    expect(res.status).toBe(404);
+    expect(deviceLogins.replaceDevicePassword).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 when the broker fails, and keeps the device", async () => {
+    const agent = await loggedInAgent("a@example.com");
+    const url = await createDevice(agent, { name: "Kitchen" });
+    deviceLogins.replaceDevicePassword.mockRejectedValueOnce(new Error("broker is not connected"));
+
+    const res = await agent.post(`${url}/credentials/rotate`);
+
+    expect(res.status).toBe(503);
+    expect((await agent.get(url)).status).toBe(200);
   });
 });

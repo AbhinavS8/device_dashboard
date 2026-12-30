@@ -28,7 +28,7 @@ Device Dashboard is a real-time IoT telemetry platform. Users register their sen
 
 ### Out of scope (for now)
 
-Alerts/notifications, organizations/teams, multiple device types, mobile app.
+Alerts/notifications, organizations/teams, multiple device types, user-defined reading fields, mobile app.
 
 ## 3. Components
 
@@ -107,9 +107,12 @@ The API holds a single wildcard subscription; it never subscribes per user. Inva
 2. The API creates a broker client and ACL via Dynamic Security admin commands.
 3. The response contains the generated secret, shown once.
 
-### 4.5 Broker reconciliation
+### 4.5 Keeping devices and broker logins in step
 
-Devices live in MongoDB and broker clients live in Mosquitto: two sources of truth. On startup (and after any failed broker call), the API reconciles them: create missing clients, delete orphaned ones. MongoDB is authoritative.
+Devices live in MongoDB and broker clients live in Mosquitto, so a failure between the two steps can leave them out of step. MongoDB is authoritative, and both kinds of leftover are harmless:
+
+- **A device without a login** (creating the login failed, and so did the undo) can't connect. Rotating its credentials creates the login.
+- **A login without a device** (the broker was down when the device was deleted) can still connect, but ingest drops its messages because the device is unknown. See §9.
 
 ### 4.6 Device online/offline
 
@@ -130,26 +133,26 @@ Design rule: model for the queries the app runs.
 
 ### `devices`
 
-| Field                    | Notes                                                                 |
-| ------------------------ | --------------------------------------------------------------------- |
-| `ownerId`                | indexed; all access checks go through `canAccess(user, device)`       |
-| `name`                   | unique per owner: index `{ ownerId: 1, name: 1 }`                     |
-| `type`                   | `"env-sensor"`; payload schema per type lives in code                 |
-| `location`               | optional, editable metadata (not part of the topic)                   |
-| `lastSeenAt`             | online = seen within the last 60 s (derived, not stored)              |
-| `lastReading`            | denormalized `{ temperature, humidity, battery }` for the device list |
-| `createdAt`, `updatedAt` |                                                                       |
+| Field                    | Notes                                                           |
+| ------------------------ | --------------------------------------------------------------- |
+| `ownerId`                | indexed; all access checks go through `canAccess(user, device)` |
+| `name`                   | unique per owner: index `{ ownerId: 1, name: 1 }`               |
+| `type`                   | `"env-sensor"`; payload schema per type lives in code           |
+| `location`               | optional, editable metadata (not part of the topic)             |
+| `lastSeenAt`             | online = seen within the last 60 s (derived, not stored)        |
+| `lastReading`            | denormalized `{ temperature, humidity }` for the device list    |
+| `createdAt`, `updatedAt` |                                                                 |
 
 MQTT topics are derived from the ID and not stored.
 
 ### `readings` (time-series collection)
 
-| Field                                | Notes                                        |
-| ------------------------------------ | -------------------------------------------- |
-| `ts`                                 | time field; the device-reported timestamp    |
-| `meta.deviceId`                      | meta field; readings are bucketed per device |
-| `temperature`, `humidity`, `battery` | numeric metrics for `env-sensor`             |
-| `receivedAt`                         | server receive time, kept for debugging      |
+| Field                     | Notes                                                                  |
+| ------------------------- | ---------------------------------------------------------------------- |
+| `ts`                      | time field; the device-reported timestamp                              |
+| `meta.deviceId`           | meta field; readings are bucketed per device                           |
+| `temperature`, `humidity` | numeric metrics for `env-sensor`; one may be missing if a sensor fails |
+| `receivedAt`              | server receive time, kept for debugging                                |
 
 `expireAfterSeconds: 604800` (7 days). Deleting a device deletes its readings immediately.
 
@@ -164,10 +167,10 @@ Widgets are embedded (small, bounded, always loaded with the dashboard); reading
 
 ## 6. MQTT topics
 
-| Topic                    | Direction                             | Payload                                                                      |
-| ------------------------ | ------------------------------------- | ---------------------------------------------------------------------------- |
-| `devices/<id>/telemetry` | device → broker                       | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40, "battery": 87 }` |
-| `devices/<id>/status`    | device → broker (retained, Last Will) | `online` / `offline`                                                         |
+| Topic                    | Direction                             | Payload                                                       |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------- |
+| `devices/<id>/telemetry` | device → broker                       | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40 }` |
+| `devices/<id>/status`    | device → broker (retained, Last Will) | `online` / `offline`                                          |
 
 Topics contain only immutable identifiers. Grouping such as location is stored as metadata in the database.
 
@@ -201,7 +204,7 @@ All routes are under `/api/v1`, use JSON, and require authentication except regi
 | ---------------- | --------------- | ------------------------------------------------------ |
 | `device:watch`   | client → server | `{ deviceId }`, acknowledged with `{ ok }` or an error |
 | `device:unwatch` | client → server | `{ deviceId }`                                         |
-| `reading`        | server → client | `{ deviceId, ts, temperature, humidity, battery }`     |
+| `reading`        | server → client | `{ deviceId, ts, temperature, humidity }`              |
 | `device:status`  | server → client | `{ deviceId, online }`                                 |
 
 ## 8. Testing strategy
@@ -216,6 +219,7 @@ All routes are under `/api/v1`, use JSON, and require authentication except regi
 
 - **Device clocks are trusted.** Readings use the device-reported timestamp. A device with a wrong clock (e.g. 1970 after a power loss) produces readings that expire immediately or distort charts. Future fix: accept device time only within the retention window and up to ~1 minute in the future; otherwise fall back to `receivedAt`.
 - **Dashboard edits are last-write-wins.** `PUT /dashboard` replaces the whole document; concurrent edits in two tabs overwrite each other.
+- **Orphaned broker logins stay.** If the broker is down when a device is deleted, its login remains. Future fix: on startup, compare the broker's clients with the devices in MongoDB and delete the ones without a device.
 - **Single API instance.** See §10 for what changes with multiple instances.
 
 ## 10. Scaling beyond (~1,000 msg/s)
@@ -232,10 +236,10 @@ Seams built in from day one: batched writes, a shared-subscription topic name, a
 
 ## 11. Decisions
 
-| ADR  | Decision                                                                       |
-| ---- | ------------------------------------------------------------------------------ |
-| 0001 | Modular monolith instead of microservices                                      |
-| 0002 | Mosquitto Dynamic Security for device credentials, with startup reconciliation |
+| ADR  | Decision                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------- |
+| 0001 | Modular monolith instead of microservices                                                         |
+| 0002 | Mosquitto Dynamic Security for device credentials; leftovers are repaired by rotating credentials |
 
 ## 12. Roadmap
 
