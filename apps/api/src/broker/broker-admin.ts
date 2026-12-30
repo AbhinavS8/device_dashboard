@@ -57,16 +57,29 @@ export async function createBrokerAdmin(mqttUrl: string, password: string, logge
       if (!(err instanceof Error && err.message.endsWith("already exists"))) throw err;
     }
   }
+  const createDeviceLogin = (deviceId: string, devicePassword: string) =>
+    sendCommand({
+      command: "createClient",
+      username: deviceId,
+      password: devicePassword,
+      roles: [{ rolename: "device" }],
+    });
 
   return {
-    createDeviceLogin: (deviceId: string, devicePassword: string) =>
-      sendCommand({
-        command: "createClient",
-        username: deviceId,
-        password: devicePassword,
-        roles: [{ rolename: "device" }],
-      }),
+    createDeviceLogin,
 
+    replaceDevicePassword: async (deviceId: string, devicePassword: string) => {
+      try {
+        await sendCommand({
+          command: "setClientPassword",
+          username: deviceId,
+          password: devicePassword,
+        });
+      } catch (err) {
+        if (!(err instanceof Error && err.message === "Client not found")) throw err;
+        await createDeviceLogin(deviceId, devicePassword);
+      }
+    },
     deleteDeviceLogin: (deviceId: string) =>
       sendCommand({
         command: "deleteClient",
@@ -99,5 +112,5 @@ export async function createBrokerAdmin(mqttUrl: string, password: string, logge
 
 export type DeviceLogins = Pick<
   Awaited<ReturnType<typeof createBrokerAdmin>>,
-  "createDeviceLogin" | "deleteDeviceLogin"
+  "createDeviceLogin" | "deleteDeviceLogin" | "replaceDevicePassword"
 >;
