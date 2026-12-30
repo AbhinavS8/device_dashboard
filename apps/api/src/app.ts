@@ -7,7 +7,12 @@ import cookieParser from "cookie-parser";
 import { createDevicesRouter } from "./devices/routes.js";
 import type { DeviceLogins } from "./broker/broker-admin.js";
 
-export function createApp(logger: Logger, isReady: () => boolean, auth: AuthOptions, deviceLogins: DeviceLogins) {
+export function createApp(
+  logger: Logger,
+  isReady: () => boolean,
+  auth: AuthOptions,
+  deviceLogins: DeviceLogins,
+) {
   const app: Express = express();
 
   // First, so every request has req.log, even one whose body fails to parse.

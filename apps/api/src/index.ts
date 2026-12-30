@@ -41,4 +41,3 @@ try {
   logger.fatal({ err }, "could not connect to mongodb");
   process.exit(1);
 }
-

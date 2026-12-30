@@ -93,11 +93,11 @@ export function createDevicesRouter(jwtSecret: string, deviceLogins: DeviceLogin
       });
 
       const password = randomBytes(24).toString("base64url");
-      
+
       try {
         await deviceLogins.createDeviceLogin(device.id, password);
       } catch (err) {
-        const device = await Device.findOneAndDelete({ownerId: res.locals.userId as string})
+        const device = await Device.findOneAndDelete({ ownerId: res.locals.userId as string });
         throw new AppError(503, "BROKER_UNAVAILABLE", "broker not available");
       }
 
@@ -131,8 +131,8 @@ export function createDevicesRouter(jwtSecret: string, deviceLogins: DeviceLogin
     }
 
     try {
-      await deviceLogins.deleteDeviceLogin(device.id)
-    } catch(err) {
+      await deviceLogins.deleteDeviceLogin(device.id);
+    } catch (err) {
       req.log.error({ err, deviceId: device.id }, "could not delete device login");
     }
 
