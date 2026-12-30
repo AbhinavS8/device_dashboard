@@ -5,7 +5,7 @@ import { handleMessage } from "./handle-message.js";
 const TOPIC = "$share/ingest/devices/+/telemetry";
 
 export function startIngest(mqttUrl: string, password: string, logger: Logger) {
-  const client = mqtt.connect(mqttUrl, { username: "admin", password });
+  const client = mqtt.connect(mqttUrl, { username: "api", password });
 
   client.on("connect", () => {
     logger.info("connected to mqtt broker");

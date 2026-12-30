@@ -8,11 +8,11 @@ const TIMEOUT_MS = 5000;
 
 type Answer = { correlationData?: string; error?: string };
 
-export function createBrokerAdmin(mqttUrl: string, password: string, logger: Logger) {
-  const client = mqtt.connect(mqttUrl, { username: "admin", password });
+export async function createBrokerAdmin(mqttUrl: string, password: string, logger: Logger) {
+  const client = await mqtt.connectAsync(mqttUrl, { username: "admin", password }, false);
   const waiting = new Map<string, (answer: Answer) => void>();
 
-  client.on("connect", () => client.subscribe(ANSWERS));
+  // client.on("connect", () => client.subscribe(ANSWERS));
 
   client.on("error", (err) => logger.error({ err }, "broker admin error"));
 
@@ -47,20 +47,50 @@ export function createBrokerAdmin(mqttUrl: string, password: string, logger: Log
     });
   }
 
-  return {
-  createDeviceLogin: (deviceId: string, devicePassword: string) =>
-    sendCommand({
-      command: "createClient",
-      username: deviceId,
-      password: devicePassword,
-      roles: [{ rolename: "device" }],
-    }),
+  await client.subscribeAsync(ANSWERS);
 
-  deleteDeviceLogin: (deviceId: string) =>
-    sendCommand({
-      command: "deleteClient",
-      username: deviceId,
-      roles: [{ rolename: "device" }],
-    })
-};
+  // Like sendCommand, but it's fine if the thing is already there from an earlier start.
+  async function createIfMissing(command: { command: string; [key: string]: unknown }) {
+    try {
+      await sendCommand(command);
+    } catch (err) {
+      if (!(err instanceof Error && err.message.endsWith("already exists"))) throw err;
+    }
+  }
+
+  return {
+    createDeviceLogin: (deviceId: string, devicePassword: string) =>
+      sendCommand({
+        command: "createClient",
+        username: deviceId,
+        password: devicePassword,
+        roles: [{ rolename: "device" }],
+      }),
+
+    deleteDeviceLogin: (deviceId: string) =>
+      sendCommand({
+        command: "deleteClient",
+        username: deviceId,
+        roles: [{ rolename: "device" }],
+      }),
+
+    setUpRoles: async () => {
+      await createIfMissing({
+        command: "createRole",
+        rolename: "device",
+        acls: [{ acltype: "publishClientSend", topic: "devices/%u/telemetry", allow: true }],
+      });
+      await createIfMissing({
+        command: "createRole",
+        rolename: "ingest",
+        acls: [{ acltype: "subscribeLiteral", topic: "$share/ingest/devices/+/telemetry", allow: true }],
+      });
+      await createIfMissing({
+        command: "createClient",
+        username: "api",
+        password,
+        roles: [{ rolename: "ingest" }],
+      });
+    },
+  };
 }

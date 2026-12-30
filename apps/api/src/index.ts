@@ -6,11 +6,15 @@ import { createLogger } from "./logger.js";
 import mongoose from "mongoose";
 import { Reading } from "./telemetry/reading.model.js";
 import { startIngest } from "./ingest/mqtt-client.js";
+import { createBrokerAdmin } from "./broker/broker-admin.js";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
 // A function, so /health/ready checks the connection on every request.
 const isReady = () => mongoose.connection.readyState === mongoose.ConnectionStates.connected;
+
+const brokerAdmin = await createBrokerAdmin(config.MQTT_URL,config.MQTT_PASSWORD,logger);
+
 const authOptions = {
   jwtSecret: config.JWT_SECRET,
   secureCookie: config.NODE_ENV === "production",
@@ -21,6 +25,8 @@ try {
   await User.init();
   await Device.init();
   await Reading.init();
+  
+  brokerAdmin.setUpRoles();
   startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger);
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");
