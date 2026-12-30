@@ -164,5 +164,31 @@ export function createDevicesRouter(jwtSecret: string, deviceLogins: DeviceLogin
     }
   });
 
+  devicesRouter.post("/:id/credentials/rotate", async (req, res) => {
+    const device = await Device.findOne({
+      _id: req.params.id,
+      ownerId: res.locals.userId as string,
+    });
+
+    if (!device) {
+      throw new AppError(404, "DEVICE_NOT_FOUND", "device not found");
+    }
+
+    const password = randomBytes(24).toString("base64url");
+
+    try {
+      await deviceLogins.replaceDevicePassword(device.id, password);
+    } catch (err) {
+      req.log.error({ err, deviceId: device.id }, "could not replace device password");
+      throw new AppError(
+        503,
+        "BROKER_UNAVAILABLE",
+        "could not replace the device password, try again",
+      );
+    }
+
+    res.status(200).json({ ...toResponse(device), credentials: { username: device.id, password } });
+  });
+
   return devicesRouter;
 }
