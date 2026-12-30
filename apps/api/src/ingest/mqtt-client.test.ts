@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import mqtt, { type MqttClient } from "mqtt";
 import pino from "pino";
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers";
+import { createBrokerAdmin } from "../broker/broker-admin.js";
 import { Device } from "../devices/device.model.js";
 import { Reading } from "../telemetry/reading.model.js";
 import { startIngest } from "./mqtt-client.js";
@@ -30,13 +31,6 @@ function readingWith(temperature: number) {
   return JSON.stringify({ ts: "2026-12-29T07:00:00Z", temperature });
 }
 
-// Runs one admin command on the broker, like you would by hand.
-async function dynsec(...args: string[]) {
-  const login = ["-u", "admin", "-P", ADMIN_PASSWORD];
-  const result = await broker.exec(["mosquitto_ctrl", ...login, "dynsec", ...args]);
-  if (result.exitCode !== 0) throw new Error(result.output);
-}
-
 beforeAll(async () => {
   [mongo, broker] = await Promise.all([
     new MongoDBContainer("mongo:8").start(),
@@ -53,19 +47,13 @@ beforeAll(async () => {
   await Device.init();
   await Reading.init();
 
-  await dynsec("createRole", "ingest");
-  await dynsec(
-    ...["addRoleACL", "ingest", "subscribeLiteral"],
-    ...["$share/ingest/devices/+/telemetry", "allow"],
-  );
-  await dynsec("addClientRole", "admin", "ingest");
-  await dynsec("createRole", "device");
-  await dynsec("addRoleACL", "device", "publishClientSend", "devices/%u/telemetry", "allow");
-  await dynsec("createClient", kitchenId, "-p", DEVICE_PASSWORD);
-  await dynsec("addClientRole", kitchenId, "device");
-
   const url = `mqtt://${broker.getHost()}:${broker.getMappedPort(1883)}`;
-  ingest = startIngest(url, ADMIN_PASSWORD, pino({ level: "silent" }));
+  const logger = pino({ level: "silent" });
+  const brokerAdmin = await createBrokerAdmin(url, ADMIN_PASSWORD, logger);
+  await brokerAdmin.setUpRoles();
+  await brokerAdmin.createDeviceLogin(kitchenId, DEVICE_PASSWORD);
+
+  ingest = startIngest(url, ADMIN_PASSWORD, logger);
   kitchen = await mqtt.connectAsync(url, { username: kitchenId, password: DEVICE_PASSWORD });
 }, 120_000);
 

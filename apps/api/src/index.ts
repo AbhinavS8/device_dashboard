@@ -13,8 +13,6 @@ const logger = createLogger(config.LOG_LEVEL);
 // A function, so /health/ready checks the connection on every request.
 const isReady = () => mongoose.connection.readyState === mongoose.ConnectionStates.connected;
 
-const brokerAdmin = await createBrokerAdmin(config.MQTT_URL,config.MQTT_PASSWORD,logger);
-
 const authOptions = {
   jwtSecret: config.JWT_SECRET,
   secureCookie: config.NODE_ENV === "production",
@@ -25,8 +23,10 @@ try {
   await User.init();
   await Device.init();
   await Reading.init();
-  
-  brokerAdmin.setUpRoles();
+
+  const brokerAdmin = await createBrokerAdmin(config.MQTT_URL, config.MQTT_PASSWORD, logger);
+  await brokerAdmin.setUpRoles();
+
   startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger);
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");

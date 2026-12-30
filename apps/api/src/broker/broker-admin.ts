@@ -83,7 +83,9 @@ export async function createBrokerAdmin(mqttUrl: string, password: string, logge
       await createIfMissing({
         command: "createRole",
         rolename: "ingest",
-        acls: [{ acltype: "subscribeLiteral", topic: "$share/ingest/devices/+/telemetry", allow: true }],
+        acls: [
+          { acltype: "subscribeLiteral", topic: "$share/ingest/devices/+/telemetry", allow: true },
+        ],
       });
       await createIfMissing({
         command: "createClient",

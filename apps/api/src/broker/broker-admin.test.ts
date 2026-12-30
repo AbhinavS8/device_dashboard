@@ -13,11 +13,12 @@ const BROKER_CONFIG = path.resolve(import.meta.dirname, "../../../../mosquitto/m
 
 let broker: StartedTestContainer;
 let url: string;
-let brokerAdmin: ReturnType<typeof createBrokerAdmin>;
+let brokerAdmin: Awaited<ReturnType<typeof createBrokerAdmin>>;
 let deviceId: string;
 
-beforeAll(async () => {
-  broker = await new GenericContainer("eclipse-mosquitto:2.1-alpine")
+// Starts an empty broker, like on a computer that has never run this project.
+async function startBroker() {
+  return await new GenericContainer("eclipse-mosquitto:2.1-alpine")
     .withCopyFilesToContainer([
       { source: BROKER_CONFIG, target: "/mosquitto/config/mosquitto.conf" },
     ])
@@ -25,14 +26,17 @@ beforeAll(async () => {
     .withExposedPorts(1883)
     .withWaitStrategy(Wait.forLogMessage(/mosquitto version .* running/))
     .start();
-  url = `mqtt://${broker.getHost()}:${broker.getMappedPort(1883)}`;
+}
 
-  await dynsec("createRole", "device");
-  await dynsec("addRoleACL", "device", "publishClientSend", "devices/%u/telemetry", "allow");
+function urlOf(container: StartedTestContainer) {
+  return `mqtt://${container.getHost()}:${container.getMappedPort(1883)}`;
+}
 
-  brokerAdmin = createBrokerAdmin(url, ADMIN_PASSWORD, logger);
-  // Connecting takes a moment, and commands fail until then. Keep trying until one works.
-  await vi.waitFor(() => brokerAdmin.createDeviceLogin("ready", "password"), { timeout: 10_000 });
+beforeAll(async () => {
+  broker = await startBroker();
+  url = urlOf(broker);
+  brokerAdmin = await createBrokerAdmin(url, ADMIN_PASSWORD, logger);
+  await brokerAdmin.setUpRoles();
 }, 120_000);
 
 afterAll(async () => {
@@ -43,20 +47,30 @@ beforeEach(() => {
   deviceId = new mongoose.Types.ObjectId().toString();
 });
 
-// Runs one admin command on the broker, like you would by hand.
-async function dynsec(...args: string[]) {
-  const login = ["-u", "admin", "-P", ADMIN_PASSWORD];
-  const result = await broker.exec(["mosquitto_ctrl", ...login, "dynsec", ...args]);
-  if (result.exitCode !== 0) throw new Error(result.output);
-}
-
 // Tries to log in like a device would. Fails if the broker refuses.
 async function logIn(username: string, password: string) {
   const client = await mqtt.connectAsync(url, { username, password, reconnectPeriod: 0 }, false);
   await client.endAsync();
 }
 
-describe("createBrokerAdmin", () => {
+describe("setUpRoles", () => {
+  it("can run again on a broker that is already set up", async () => {
+    await expect(brokerAdmin.setUpRoles()).resolves.toBeUndefined();
+  });
+
+  it("creates an api login that may listen to device readings, and nothing else", async () => {
+    const api = await mqtt.connectAsync(url, { username: "api", password: ADMIN_PASSWORD });
+
+    const readings = api.subscribeAsync("$share/ingest/devices/+/telemetry");
+    await expect(readings).resolves.toBeDefined();
+    const everything = api.subscribeAsync("#");
+    await expect(everything).rejects.toThrow();
+
+    await api.endAsync();
+  });
+});
+
+describe("device logins", () => {
   it("creates a login that works with the right password only", async () => {
     await brokerAdmin.createDeviceLogin(deviceId, "right-password");
 
@@ -106,11 +120,15 @@ describe("createBrokerAdmin", () => {
     expect(results.map((result) => result.status)).toEqual(["rejected", "fulfilled"]);
   });
 
-  it("fails straight away when the broker can't be reached", async () => {
-    const offline = createBrokerAdmin("mqtt://127.0.0.1:1", ADMIN_PASSWORD, logger);
+  it("fails straight away when the broker has gone away", async () => {
+    const otherBroker = await startBroker();
+    const admin = await createBrokerAdmin(urlOf(otherBroker), ADMIN_PASSWORD, logger);
+    await otherBroker.stop();
 
-    await expect(offline.createDeviceLogin(deviceId, "password")).rejects.toThrow(
-      "broker is not connected",
+    await vi.waitFor(() =>
+      expect(admin.createDeviceLogin(deviceId, "password")).rejects.toThrow(
+        "broker is not connected",
+      ),
     );
   });
 });
