@@ -7,6 +7,8 @@ import mongoose from "mongoose";
 import { Reading } from "./telemetry/reading.model.js";
 import { startIngest } from "./ingest/mqtt-client.js";
 import { createBrokerAdmin } from "./broker/broker-admin.js";
+import { createServer } from "node:http";
+import { createSocketServer } from "./realtime/socket-server.js";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -29,10 +31,15 @@ try {
 
   const app = createApp(logger, isReady, authOptions, brokerAdmin);
 
-  app.listen(config.PORT, (error) => {
-    if (error) {
-      throw error;
-    }
+  const httpServer = createServer(app);
+  createSocketServer(httpServer, config.JWT_SECRET);
+
+  httpServer.on("error", (err) => {
+    logger.fatal({ err }, "http server error");
+    process.exit(1);
+  });
+
+  httpServer.listen(config.PORT, () => {
     logger.info(`API listening on port ${config.PORT}`);
   });
 
