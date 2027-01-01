@@ -1,27 +1,45 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MongoDBContainer, type StartedMongoDBContainer } from "@testcontainers/mongodb";
+import mongoose from "mongoose";
+import { pino } from "pino";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { io as connectClient, type Socket } from "socket.io-client";
 import { createToken } from "../auth/token.js";
-import { createSocketServer } from "./socket-server.js";
+import { Device } from "../devices/device.model.js";
+import { createSocketServer, deviceRoom } from "./socket-server.js";
 
 const SECRET = "test-secret-that-is-at-least-32-characters";
 const OTHER_SECRET = "a-different-secret-of-at-least-32-characters";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const logger = pino({ level: "silent" });
+
+let mongo: StartedMongoDBContainer;
 let httpServer: HttpServer;
 let io: ReturnType<typeof createSocketServer>;
 let clients: Socket[];
 
+beforeAll(async () => {
+  mongo = await new MongoDBContainer("mongo:8").start();
+  await mongoose.connect(mongo.getConnectionString(), { directConnection: true });
+}, 120_000);
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongo.stop();
+});
+
 beforeEach(async () => {
   clients = [];
   httpServer = createServer();
-  io = createSocketServer(httpServer, SECRET);
+  io = createSocketServer(httpServer, SECRET, logger);
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
 });
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   clients.forEach((client) => client.disconnect());
   await io.close(); // also closes the HTTP server
 });
@@ -90,5 +108,83 @@ describe("staying connected", () => {
 
     expect(await next(client, "disconnect")).toBe("io server disconnect");
     expect(Date.now() - connectedAt).toBeGreaterThan(500);
+  });
+});
+
+describe("watching a device", () => {
+  const me = new mongoose.Types.ObjectId();
+  const someoneElse = new mongoose.Types.ObjectId();
+  const notFound = { ok: false, error: "DEVICE_NOT_FOUND" };
+
+  let client: Socket;
+  let myDeviceId: string;
+
+  beforeEach(async () => {
+    await Device.deleteMany({});
+    const device = await Device.create({ ownerId: me, name: "Kitchen" });
+    myDeviceId = device.id;
+
+    client = connect(`token=${await createToken(me.toString(), SECRET)}`);
+    await next(client, "connect");
+  });
+
+  const watch = (payload: unknown) =>
+    client.timeout(2000).emitWithAck("device:watch", payload) as Promise<unknown>;
+
+  // How many sockets would receive a reading from this device.
+  const watchers = async (deviceId: string) =>
+    (await io.in(deviceRoom(deviceId)).fetchSockets()).length;
+
+  it("adds the socket to the room of a device the user owns", async () => {
+    expect(await watchers(myDeviceId)).toBe(0);
+
+    expect(await watch({ deviceId: myDeviceId })).toEqual({ ok: true });
+
+    expect(await watchers(myDeviceId)).toBe(1);
+  });
+
+  it("uses the same room when the ID is sent in capitals", async () => {
+    await watch({ deviceId: myDeviceId.toUpperCase() });
+
+    expect(await watchers(myDeviceId)).toBe(1);
+  });
+
+  it("gives the same answer for another user's device and one that doesn't exist", async () => {
+    const theirs = await Device.create({ ownerId: someoneElse, name: "Garage" });
+
+    expect(await watch({ deviceId: theirs.id })).toEqual(notFound);
+    expect(await watch({ deviceId: new mongoose.Types.ObjectId().toString() })).toEqual(notFound);
+    expect(await watchers(theirs.id)).toBe(0);
+  });
+
+  it.each([undefined, null, "text", {}, { deviceId: "not-an-id" }, { deviceId: { $ne: null } }])(
+    "refuses a malformed payload: %j",
+    async (payload) => {
+      expect(await watch(payload)).toEqual(notFound);
+    },
+  );
+
+  it("answers and keeps running when the database fails", async () => {
+    vi.spyOn(Device, "findOne").mockImplementationOnce(() => {
+      throw new Error("database is down");
+    });
+
+    expect(await watch({ deviceId: myDeviceId })).toEqual({ ok: false, error: "INTERNAL_ERROR" });
+    expect(await watch({ deviceId: myDeviceId })).toEqual({ ok: true });
+  });
+
+  it("survives a missing callback, or text in its place", async () => {
+    client.emit("device:watch", { deviceId: myDeviceId });
+    client.emit("device:watch", { deviceId: myDeviceId }, "not a function");
+
+    expect(await watch({ deviceId: myDeviceId })).toEqual({ ok: true });
+  });
+
+  it("leaves the room on unwatch", async () => {
+    await watch({ deviceId: myDeviceId });
+
+    client.emit("device:unwatch", { deviceId: myDeviceId });
+
+    await vi.waitFor(async () => expect(await watchers(myDeviceId)).toBe(0));
   });
 });

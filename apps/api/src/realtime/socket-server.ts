@@ -15,14 +15,6 @@ type ClientEvents = {
   "device:unwatch": (payload: unknown) => void;
 };
 
-// watchDevice(socket, payload, reply):
-//   try:
-//     check the payload with your schema          bad  → reply DEVICE_NOT_FOUND, return
-//     find a device with this id AND this owner   none → reply DEVICE_NOT_FOUND, return
-//     socket.join(room for device.id), reply ok
-//   catch:
-//     log the error, reply INTERNAL_ERROR
-
 type AppSocket = Socket<ClientEvents, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 export const deviceRoom = (deviceId: string) => `device:${deviceId}`;
@@ -39,7 +31,7 @@ async function watchDevice(socket: AppSocket, payload: unknown, reply: Reply, lo
 
     const device = await Device.findOne({
       _id: deviceId,
-      ownerId: socket.data.userId as string,
+      ownerId: socket.data.userId,
     });
 
     if (!device) {
