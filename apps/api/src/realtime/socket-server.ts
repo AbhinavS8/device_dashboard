@@ -3,6 +3,8 @@ import { verifyToken } from "../auth/token.js";
 import { parseCookie } from "cookie";
 import { Server, Socket, type DefaultEventsMap } from "socket.io";
 import type { Logger } from "pino";
+import { watchSchema } from "./schemas.js";
+import { Device } from "../devices/device.model.js";
 
 type SocketData = { userId: string; expiresAt: number };
 
@@ -21,9 +23,36 @@ type ClientEvents = {
 //   catch:
 //     log the error, reply INTERNAL_ERROR
 
-async function watchDevice(socket: Socket, payload: unknown, reply: unknown) {
+type AppSocket = Socket<ClientEvents, DefaultEventsMap, DefaultEventsMap, SocketData>;
+
+export const deviceRoom = (deviceId: string) => `device:${deviceId}`;
+
+async function watchDevice(socket: AppSocket, payload: unknown, reply: Reply, logger: Logger) {
   try {
-  } catch (err) {}
+    const result = watchSchema.safeParse(payload);
+    if (!result.success) {
+      reply({ ok: false, error: "DEVICE_NOT_FOUND" });
+      return;
+    }
+
+    const { deviceId } = result.data;
+
+    const device = await Device.findOne({
+      _id: deviceId,
+      ownerId: socket.data.userId as string,
+    });
+
+    if (!device) {
+      reply({ ok: false, error: "DEVICE_NOT_FOUND" });
+      return;
+    }
+
+    await socket.join(deviceRoom(device.id));
+    reply({ ok: true });
+  } catch (err) {
+    logger.error({ err }, "could not watch device");
+    reply({ ok: false, error: "INTERNAL_ERROR" });
+  }
 }
 
 export function createSocketServer(httpServer: HttpServer, jwtSecret: string, logger: Logger) {
@@ -52,7 +81,8 @@ export function createSocketServer(httpServer: HttpServer, jwtSecret: string, lo
     });
 
     socket.on("device:watch", (payload, reply) => {
-      void watchDevice(socket, payload, reply);
+      const respond = typeof reply === "function" ? reply : () => {};
+      void watchDevice(socket, payload, respond, logger);
     });
   });
 

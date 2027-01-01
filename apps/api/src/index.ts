@@ -32,7 +32,7 @@ try {
   const app = createApp(logger, isReady, authOptions, brokerAdmin);
 
   const httpServer = createServer(app);
-  createSocketServer(httpServer, config.JWT_SECRET);
+  createSocketServer(httpServer, config.JWT_SECRET, logger);
 
   httpServer.on("error", (err) => {
     logger.fatal({ err }, "http server error");
