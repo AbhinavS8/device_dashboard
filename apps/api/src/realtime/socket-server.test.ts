@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { io as connectClient, type Socket } from "socket.io-client";
 import { createToken } from "../auth/token.js";
 import { Device } from "../devices/device.model.js";
-import { createSocketServer, deviceRoom } from "./socket-server.js";
+import { createSocketServer, deviceRoom, sendStatus } from "./socket-server.js";
 
 const SECRET = "test-secret-that-is-at-least-32-characters";
 const OTHER_SECRET = "a-different-secret-of-at-least-32-characters";
@@ -178,6 +178,18 @@ describe("watching a device", () => {
     client.emit("device:watch", { deviceId: myDeviceId }, "not a function");
 
     expect(await watch({ deviceId: myDeviceId })).toEqual({ ok: true });
+  });
+
+  it("sends a status change only to the sockets watching that device", async () => {
+    const received: unknown[] = [];
+    client.on("device:status", (status) => received.push(status));
+    await watch({ deviceId: myDeviceId });
+
+    sendStatus(io, new mongoose.Types.ObjectId().toString(), true);
+    sendStatus(io, myDeviceId, false);
+
+    // Events arrive in order, so the first one would be here too if it had been sent to this socket.
+    await vi.waitFor(() => expect(received).toEqual([{ deviceId: myDeviceId, online: false }]));
   });
 
   it("leaves the room on unwatch", async () => {
