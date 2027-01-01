@@ -116,7 +116,7 @@ Devices live in MongoDB and broker clients live in Mosquitto, so a failure betwe
 
 ### 4.6 Device online/offline
 
-Devices set an MQTT Last Will on `devices/<id>/status` (`offline`) and publish `online` on connect. The API forwards status changes as `device:status` events. `lastSeenAt` is the fallback signal.
+A device is online if it sent a valid reading in the last 60 seconds. The API keeps one timer per device in memory and restarts it with every reading. The first reading sends `device:status` with `online: true` to the device's room, and a timer that runs out sends `online: false`. At startup, the timers are rebuilt from `lastSeenAt`. An MQTT Last Will was considered, but it misses a device that stays connected and stops sending.
 
 ## 5. Data model
 
@@ -167,10 +167,9 @@ Widgets are embedded (small, bounded, always loaded with the dashboard); reading
 
 ## 6. MQTT topics
 
-| Topic                    | Direction                             | Payload                                                       |
-| ------------------------ | ------------------------------------- | ------------------------------------------------------------- |
-| `devices/<id>/telemetry` | device → broker                       | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40 }` |
-| `devices/<id>/status`    | device → broker (retained, Last Will) | `online` / `offline`                                          |
+| Topic                    | Direction       | Payload                                                       |
+| ------------------------ | --------------- | ------------------------------------------------------------- |
+| `devices/<id>/telemetry` | device → broker | `{ "ts": "<ISO 8601>", "temperature": 22.5, "humidity": 40 }` |
 
 Topics contain only immutable identifiers. Grouping such as location is stored as metadata in the database.
 
