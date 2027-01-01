@@ -8,7 +8,8 @@ import { Reading } from "./telemetry/reading.model.js";
 import { startIngest } from "./ingest/mqtt-client.js";
 import { createBrokerAdmin } from "./broker/broker-admin.js";
 import { createServer } from "node:http";
-import { createSocketServer, sendReading } from "./realtime/socket-server.js";
+import { createSocketServer, sendReading, sendStatus } from "./realtime/socket-server.js";
+import { createOnlineTracker } from "./realtime/online-tracker.js";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -43,8 +44,13 @@ try {
     logger.info(`API listening on port ${config.PORT}`);
   });
 
+  const tracker = createOnlineTracker((deviceId, online) => {
+    sendStatus(io, deviceId, online);
+  });
+
   startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger, (reading) => {
     sendReading(io, reading);
+    tracker.seen(reading.deviceId);
   });
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");

@@ -19,6 +19,7 @@ type ClientEvents = {
 type AppSocket = Socket<ClientEvents, ServerEvents, DefaultEventsMap, SocketData>;
 type ServerEvents = {
   reading: (data: LiveReading) => void;
+  "device:status": (data: { deviceId: string; online: boolean }) => void;
 };
 
 export const deviceRoom = (deviceId: string) => `device:${deviceId}`;
@@ -27,6 +28,10 @@ type AppServer = Server<ClientEvents, ServerEvents, DefaultEventsMap, SocketData
 
 export function sendReading(io: AppServer, reading: LiveReading) {
   io.to(deviceRoom(reading.deviceId)).emit("reading", reading);
+}
+
+export function sendStatus(io: AppServer, deviceId: string, online: boolean) {
+  io.to(deviceRoom(deviceId)).emit("device:status", { deviceId, online});
 }
 
 async function watchDevice(socket: AppSocket, payload: unknown, reply: Reply, logger: Logger) {
