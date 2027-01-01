@@ -1,5 +1,4 @@
-// createOnlineTracker(onChange):
-//   timers = new Map<string, NodeJS.Timeout>()
+import { ONLINE_WINDOW_MS } from "../devices/online.js";
 
 //   seen(deviceId):
 //     timer = the timer for this device
@@ -12,11 +11,26 @@
 
 //   return { seen }
 
-export function createOnlineTracker(onChange: () => void) {
+export function createOnlineTracker(onChange: (deviceId: string, online: boolean) => void) {
+  const timers = new Map<string, NodeJS.Timeout>();
 
-    function seen(deviceId: string) {
+  function seen(deviceId: string) {
+    const timer = timers.get(deviceId);
 
+    if (timer) {
+      clearTimeout(timer);
+    } else {
+      // newly online
+      onChange(deviceId, true);
     }
 
-    return seen;
+    const newTimer = setTimeout(() => {
+      timers.delete(deviceId);
+      onChange(deviceId, false);
+    }, ONLINE_WINDOW_MS);
+
+    timers.set(deviceId, newTimer);
+  }
+
+  return { seen };
 }

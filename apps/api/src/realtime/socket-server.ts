@@ -31,7 +31,7 @@ export function sendReading(io: AppServer, reading: LiveReading) {
 }
 
 export function sendStatus(io: AppServer, deviceId: string, online: boolean) {
-  io.to(deviceRoom(deviceId)).emit("device:status", { deviceId, online});
+  io.to(deviceRoom(deviceId)).emit("device:status", { deviceId, online });
 }
 
 async function watchDevice(socket: AppSocket, payload: unknown, reply: Reply, logger: Logger) {
