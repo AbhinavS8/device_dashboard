@@ -4,7 +4,12 @@ import mongoose from "mongoose";
 import { Device } from "../devices/device.model.js";
 import { Reading } from "../telemetry/reading.model.js";
 
-export async function handleMessage(topic: string, payload: Buffer, logger: Logger, onReading: (reading: LiveReading) => void) {
+export async function handleMessage(
+  topic: string,
+  payload: Buffer,
+  logger: Logger,
+  onReading: (reading: LiveReading) => void,
+) {
   // 1. get the device ID from the topic, and check that it's a valid ID
   const deviceId = topic.split("/")[1];
 
@@ -39,8 +44,8 @@ export async function handleMessage(topic: string, payload: Buffer, logger: Logg
     }
 
     await Reading.create({ ...reading, meta: { deviceId }, receivedAt: now });
-    
-    onReading({...reading,deviceId: device.id});
+
+    onReading({ ...reading, deviceId: device.id });
   } catch (err) {
     logger.error({ err, topic }, "could not save reading");
   }

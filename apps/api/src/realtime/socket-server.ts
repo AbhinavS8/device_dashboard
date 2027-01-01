@@ -26,7 +26,7 @@ export const deviceRoom = (deviceId: string) => `device:${deviceId}`;
 type AppServer = Server<ClientEvents, ServerEvents, DefaultEventsMap, SocketData>;
 
 export function sendReading(io: AppServer, reading: LiveReading) {
-  io.to(deviceRoom(reading.deviceId)).emit("reading",reading)
+  io.to(deviceRoom(reading.deviceId)).emit("reading", reading);
 }
 
 async function watchDevice(socket: AppSocket, payload: unknown, reply: Reply, logger: Logger) {

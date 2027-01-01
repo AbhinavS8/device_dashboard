@@ -8,6 +8,7 @@ import { handleMessage } from "./handle-message.js";
 
 const logger = pino({ level: "silent" });
 const ts = "2026-12-29T07:00:00Z";
+const onReading = vi.fn();
 
 let mongo: StartedMongoDBContainer;
 let deviceId: string;
@@ -26,6 +27,7 @@ afterAll(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks(); // put the real functions back
+  onReading.mockReset();
 });
 
 // Every test starts with one device that has never sent anything, and no readings.
@@ -38,12 +40,13 @@ beforeEach(async () => {
 
 // Pretends to be the broker delivering one message.
 function send(topic: string, text: string) {
-  return handleMessage(topic, Buffer.from(text), logger);
+  return handleMessage(topic, Buffer.from(text), logger, onReading);
 }
 
-// A refused message leaves no reading behind, and doesn't make the device look online.
+// A refused message leaves no reading behind, tells nobody, and doesn't make the device look online.
 async function expectNothingSaved() {
   expect(await Reading.countDocuments()).toBe(0);
+  expect(onReading).not.toHaveBeenCalled();
   const device = await Device.findById(deviceId);
   expect(device?.lastSeenAt).toBeUndefined();
 }
@@ -62,6 +65,12 @@ describe("handleMessage", () => {
 
     const device = await Device.findById(deviceId);
     expect(device?.lastSeenAt).toBeInstanceOf(Date);
+  });
+
+  it("passes the reading on once it is saved", async () => {
+    await send(`devices/${deviceId}/telemetry`, JSON.stringify({ ts, temperature: 22.5 }));
+
+    expect(onReading).toHaveBeenCalledExactlyOnceWith({ deviceId, ts, temperature: 22.5 });
   });
 
   it("drops a message that isn't JSON", async () => {
@@ -112,5 +121,7 @@ describe("handleMessage", () => {
 
     expect(create).toHaveBeenCalledOnce();
     expect(logError).toHaveBeenCalledOnce();
+    // The live chart must not show a reading that was never saved.
+    expect(onReading).not.toHaveBeenCalled();
   });
 });

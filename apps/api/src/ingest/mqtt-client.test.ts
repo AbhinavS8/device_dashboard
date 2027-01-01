@@ -53,7 +53,7 @@ beforeAll(async () => {
   await brokerAdmin.setUpRoles();
   await brokerAdmin.createDeviceLogin(kitchenId, DEVICE_PASSWORD);
 
-  ingest = startIngest(url, ADMIN_PASSWORD, logger);
+  ingest = startIngest(url, ADMIN_PASSWORD, logger, () => {});
   kitchen = await mqtt.connectAsync(url, { username: kitchenId, password: DEVICE_PASSWORD });
 }, 120_000);
 

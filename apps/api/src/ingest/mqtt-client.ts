@@ -5,7 +5,12 @@ import type { LiveReading } from "../telemetry/schemas.js";
 
 const TOPIC = "$share/ingest/devices/+/telemetry";
 
-export function startIngest(mqttUrl: string, password: string, logger: Logger, onReading: (reading: LiveReading) => void) {
+export function startIngest(
+  mqttUrl: string,
+  password: string,
+  logger: Logger,
+  onReading: (reading: LiveReading) => void,
+) {
   const client = mqtt.connect(mqttUrl, { username: "api", password });
 
   client.on("connect", () => {
