@@ -55,6 +55,21 @@ async function watchDevice(socket: AppSocket, payload: unknown, reply: Reply, lo
   }
 }
 
+async function unwatchDevice(socket: AppSocket, payload: unknown, logger: Logger) {
+  try {
+    const result = watchSchema.safeParse(payload);
+    if (!result.success) {
+      return;
+    }
+
+    const { deviceId } = result.data;
+
+    await socket.leave(deviceRoom(deviceId));
+  } catch (err) {
+    logger.error({ err }, "could not unwatch device");
+  }
+}
+
 export function createSocketServer(httpServer: HttpServer, jwtSecret: string, logger: Logger) {
   const io = new Server<ClientEvents, DefaultEventsMap, DefaultEventsMap, SocketData>(httpServer);
 
@@ -83,6 +98,10 @@ export function createSocketServer(httpServer: HttpServer, jwtSecret: string, lo
     socket.on("device:watch", (payload, reply) => {
       const respond = typeof reply === "function" ? reply : () => {};
       void watchDevice(socket, payload, respond, logger);
+    });
+
+    socket.on("device:unwatch", (payload) => {
+      void unwatchDevice(socket, payload, logger);
     });
   });
 
