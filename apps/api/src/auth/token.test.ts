@@ -12,7 +12,16 @@ describe("tokens", () => {
   it("gives back the user ID it was created with", async () => {
     const token = await createToken("user-123", SECRET);
 
-    expect(await verifyToken(token, SECRET)).toBe("user-123");
+    expect(await verifyToken(token, SECRET)).toMatchObject({ userId: "user-123" });
+  });
+
+  it("says when the token expires, in milliseconds", async () => {
+    vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z"), toFake: ["Date"] });
+    const token = await createToken("user-123", SECRET);
+
+    const { expiresAt } = await verifyToken(token, SECRET);
+
+    expect(new Date(expiresAt)).toEqual(new Date("2026-01-02T00:00:00Z"));
   });
 
   it("rejects a token signed with a different secret", async () => {

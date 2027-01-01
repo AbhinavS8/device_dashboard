@@ -6,7 +6,8 @@ export function createRequireAuth(jwtSecret: string): RequestHandler {
   return async (req, res, next) => {
     const { token } = req.cookies as { token?: string };
     try {
-      res.locals.userId = await verifyToken(token ?? "", jwtSecret);
+      const { userId } = await verifyToken(token ?? "", jwtSecret);
+      res.locals.userId = userId;
     } catch {
       throw new AppError(401, "UNAUTHENTICATED", "user is not authenticated");
     }

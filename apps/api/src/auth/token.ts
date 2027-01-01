@@ -10,13 +10,13 @@ export function createToken(userId: string, secret: string): Promise<string> {
     .sign(key);
 }
 
-export async function verifyToken(token: string, secret: string): Promise<string> {
+export async function verifyToken(token: string, secret: string) {
   const key = new TextEncoder().encode(secret);
 
   const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
 
-  if (!payload.sub) {
-    throw new Error("token has no user id");
+  if (!payload.sub || !payload.exp) {
+    throw new Error("token has no user id or expiry");
   }
-  return payload.sub;
+  return { userId: payload.sub, expiresAt: payload.exp * 1000 };
 }

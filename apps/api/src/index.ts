@@ -7,6 +7,9 @@ import mongoose from "mongoose";
 import { Reading } from "./telemetry/reading.model.js";
 import { startIngest } from "./ingest/mqtt-client.js";
 import { createBrokerAdmin } from "./broker/broker-admin.js";
+import { createServer } from "node:http";
+import { createSocketServer, sendReading, sendStatus } from "./realtime/socket-server.js";
+import { createOnlineTracker, resumeOnlineDevices } from "./realtime/online-tracker.js";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -29,14 +32,28 @@ try {
 
   const app = createApp(logger, isReady, authOptions, brokerAdmin);
 
-  app.listen(config.PORT, (error) => {
-    if (error) {
-      throw error;
-    }
+  const httpServer = createServer(app);
+  const io = createSocketServer(httpServer, config.JWT_SECRET, logger);
+
+  httpServer.on("error", (err) => {
+    logger.fatal({ err }, "http server error");
+    process.exit(1);
+  });
+
+  httpServer.listen(config.PORT, () => {
     logger.info(`API listening on port ${config.PORT}`);
   });
 
-  startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger);
+  const tracker = createOnlineTracker((deviceId, online) => {
+    sendStatus(io, deviceId, online);
+  });
+
+  await resumeOnlineDevices(tracker);
+
+  startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger, (reading) => {
+    sendReading(io, reading);
+    tracker.seen(reading.deviceId);
+  });
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");
   process.exit(1);

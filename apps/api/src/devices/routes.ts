@@ -7,9 +7,7 @@ import { AppError } from "../errors.js";
 import { Reading } from "../telemetry/reading.model.js";
 import { type DeviceLogins } from "../broker/broker-admin.js";
 import { randomBytes } from "node:crypto";
-
-const ONLINE_WINDOW_MS = 60 * 1000;
-const onlineCutoff = () => new Date(Date.now() - ONLINE_WINDOW_MS);
+import { onlineCutoff } from "./online.js";
 
 // decides what a device looks like to the outside
 function toResponse(device: InstanceType<typeof Device>) {
