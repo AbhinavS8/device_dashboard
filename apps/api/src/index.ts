@@ -9,7 +9,7 @@ import { startIngest } from "./ingest/mqtt-client.js";
 import { createBrokerAdmin } from "./broker/broker-admin.js";
 import { createServer } from "node:http";
 import { createSocketServer, sendReading, sendStatus } from "./realtime/socket-server.js";
-import { createOnlineTracker } from "./realtime/online-tracker.js";
+import { createOnlineTracker, resumeOnlineDevices } from "./realtime/online-tracker.js";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -47,6 +47,8 @@ try {
   const tracker = createOnlineTracker((deviceId, online) => {
     sendStatus(io, deviceId, online);
   });
+
+  await resumeOnlineDevices(tracker);
 
   startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger, (reading) => {
     sendReading(io, reading);
