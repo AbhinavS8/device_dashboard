@@ -1,10 +1,11 @@
 import mqtt from "mqtt";
 import type { Logger } from "pino";
 import { handleMessage } from "./handle-message.js";
+import type { LiveReading } from "../telemetry/schemas.js";
 
 const TOPIC = "$share/ingest/devices/+/telemetry";
 
-export function startIngest(mqttUrl: string, password: string, logger: Logger) {
+export function startIngest(mqttUrl: string, password: string, logger: Logger, onReading: (reading: LiveReading) => void) {
   const client = mqtt.connect(mqttUrl, { username: "api", password });
 
   client.on("connect", () => {
@@ -15,7 +16,7 @@ export function startIngest(mqttUrl: string, password: string, logger: Logger) {
   });
 
   client.on("message", (topic, payload) => {
-    void handleMessage(topic, payload, logger);
+    void handleMessage(topic, payload, logger, onReading);
   });
 
   // Without this listener, a connection error would crash the server.

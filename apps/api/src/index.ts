@@ -8,7 +8,7 @@ import { Reading } from "./telemetry/reading.model.js";
 import { startIngest } from "./ingest/mqtt-client.js";
 import { createBrokerAdmin } from "./broker/broker-admin.js";
 import { createServer } from "node:http";
-import { createSocketServer } from "./realtime/socket-server.js";
+import { createSocketServer, sendReading } from "./realtime/socket-server.js";
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -32,7 +32,7 @@ try {
   const app = createApp(logger, isReady, authOptions, brokerAdmin);
 
   const httpServer = createServer(app);
-  createSocketServer(httpServer, config.JWT_SECRET, logger);
+  const io = createSocketServer(httpServer, config.JWT_SECRET, logger);
 
   httpServer.on("error", (err) => {
     logger.fatal({ err }, "http server error");
@@ -43,7 +43,9 @@ try {
     logger.info(`API listening on port ${config.PORT}`);
   });
 
-  startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger);
+  startIngest(config.MQTT_URL, config.MQTT_PASSWORD, logger, (reading) => {
+    sendReading(io, reading);
+  });
 } catch (err) {
   logger.fatal({ err }, "could not connect to mongodb");
   process.exit(1);

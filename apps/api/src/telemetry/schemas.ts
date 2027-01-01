@@ -9,3 +9,5 @@ export const readingSchema = z
   .refine((reading) => {
     return reading.temperature !== undefined || reading.humidity !== undefined;
   }, "needs at least one value");
+
+  export type LiveReading = z.infer<typeof readingSchema> & { deviceId: string };

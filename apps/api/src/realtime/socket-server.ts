@@ -5,6 +5,7 @@ import { Server, Socket, type DefaultEventsMap } from "socket.io";
 import type { Logger } from "pino";
 import { watchSchema } from "./schemas.js";
 import { Device } from "../devices/device.model.js";
+import type { LiveReading } from "../telemetry/schemas.js";
 
 type SocketData = { userId: string; expiresAt: number };
 
@@ -15,9 +16,18 @@ type ClientEvents = {
   "device:unwatch": (payload: unknown) => void;
 };
 
-type AppSocket = Socket<ClientEvents, DefaultEventsMap, DefaultEventsMap, SocketData>;
+type AppSocket = Socket<ClientEvents, ServerEvents, DefaultEventsMap, SocketData>;
+type ServerEvents = {
+  reading: (data: LiveReading) => void;
+};
 
 export const deviceRoom = (deviceId: string) => `device:${deviceId}`;
+
+type AppServer = Server<ClientEvents, ServerEvents, DefaultEventsMap, SocketData>;
+
+export function sendReading(io: AppServer, reading: LiveReading) {
+  io.to(deviceRoom(reading.deviceId)).emit("reading",reading)
+}
 
 async function watchDevice(socket: AppSocket, payload: unknown, reply: Reply, logger: Logger) {
   try {
@@ -63,7 +73,7 @@ async function unwatchDevice(socket: AppSocket, payload: unknown, logger: Logger
 }
 
 export function createSocketServer(httpServer: HttpServer, jwtSecret: string, logger: Logger) {
-  const io = new Server<ClientEvents, DefaultEventsMap, DefaultEventsMap, SocketData>(httpServer);
+  const io = new Server<ClientEvents, ServerEvents, DefaultEventsMap, SocketData>(httpServer);
 
   io.use((socket, next) => {
     const { token } = parseCookie(socket.request.headers.cookie ?? "");
